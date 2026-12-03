@@ -1,0 +1,104 @@
+/* Design tokens, generated from tokens.json */
+:root, [data-theme="light"] {
+  --accent: #007aff;
+  --accent-strong: #0064d2;
+  --accent-dark: #0040dd;
+  --accent-text: #0040dd;
+  --accent-soft: #cce4ff;
+  --status-success: #34c759;
+  --status-success-text: #1f7a36;
+  --status-review: #ff9500;
+  --status-review-text: #c93400;
+  --status-critical: #ff3b30;
+  --status-critical-text: #d70015;
+  --status-inactive: #8e8e93;
+  --slate: #6c6c70;
+  --bg: #f2f2f7;
+  --surface: #ffffff;
+  --surface-2: #e5e5ea;
+  --surface-tinted: #e8f2ff;
+  --text: #000000;
+  --text-accent: #0040dd;
+  --muted: #6c6c70;
+  --border: #c6c6c8;
+  --border-strong: #aeaeb2;
+  --boundary-control: #8e8e93;
+  --chart-series-1: var(--accent);
+  --chart-series-2: #8e8e93;
+  --chart-series-3: #5856d6;
+  --chart-series-4: #30b0c7;
+  --chart-series-5: #af52de;
+  --glass-base: #ffffff;
+  --glass-rim: #ffffff;
+  --black-glass-text: rgba(255,255,255,.96);
+  --black-glass-text-secondary: rgba(255,255,255,.72);
+  --black-glass-accent: #64b5ff;
+  --shadow-low: 0 1px 2px rgba(15,23,42,.06), 0 6px 18px rgba(15,23,42,.06);
+  --shadow-medium: 0 2px 5px rgba(15,23,42,.07), 0 12px 28px rgba(15,23,42,.09);
+  --shadow-high: 0 8px 18px rgba(15,23,42,.09), 0 24px 48px rgba(15,23,42,.14);
+}
+[data-theme="dark"] {
+  --accent: #0a84ff;
+  --accent-dark: #409cff;
+  --accent-text: #409cff;
+  --accent-soft: #0a3a6b;
+  --status-success: #30d158;
+  --status-success-text: #30db5b;
+  --status-review: #ff9f0a;
+  --status-review-text: #ffb340;
+  --status-critical: #ff453a;
+  --status-critical-text: #ff6961;
+  --slate: #aeaeb2;
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --surface-2: #2c2c2e;
+  --surface-tinted: #18334f;
+  --text: #ffffff;
+  --text-accent: #409cff;
+  --muted: #aeaeb2;
+  --border: #38383a;
+  --border-strong: #48484a;
+  --boundary-control: #7c7c80;
+  --chart-series-1: var(--accent);
+  --chart-series-2: #98989d;
+  --chart-series-3: #5e5ce6;
+  --chart-series-4: #40c8e0;
+  --chart-series-5: #bf5af2;
+  --glass-base: #1c1c1e;
+  --glass-rim: rgba(255,255,255,.10);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --radius-control: 14px;
+  --radius-card: 24px;
+  --radius-card-lg: 28px;
+  --radius-glass: 32px;
+  --radius-pill: 999px;
+  --z-sticky: 16;
+  --z-navigation: 20;
+  --z-modal-backdrop: 40;
+  --z-drawer: 45;
+  --z-popover: 50;
+  --z-tooltip: 60;
+  --z-toast: 70;
+  --font-ui: "Google Sans Flex", "Open Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: "Google Sans Flex", "Open Sans", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.display { font-family: var(--font-display); font-size: 32px; line-height: 1.1; font-weight: 600; }
+.section { font-family: var(--font-ui); font-size: 20px; line-height: 1.25; font-weight: 600; }
+.heading { font-family: var(--font-ui); font-size: 16px; line-height: 1.25; font-weight: 600; }
+.body { font-family: var(--font-ui); font-size: 14px; line-height: 1.5; font-weight: 400; }
+.dense { font-family: var(--font-ui); font-size: 13px; line-height: 1.4; font-weight: 400; }
+.caption { font-family: var(--font-ui); font-size: 12px; line-height: 1.4; font-weight: 400; }
+.label { font-family: var(--font-ui); font-size: 11px; line-height: 1.2; font-weight: 600; letter-spacing: 0.06em; }

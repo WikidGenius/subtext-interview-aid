@@ -1,0 +1,8 @@
+# Content packs are private. Only sample/pack.json ships in this repo.
+*.pack.json
+pack.local.json
+content/
+Subtext content/
+.vercel
+node_modules/
+.impeccable/

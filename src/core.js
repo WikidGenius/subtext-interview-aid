@@ -1,0 +1,121 @@
+// Subtext core: pure logic, no DOM. Runs in the page (as the Core global) and in Node (tests/core.test.js).
+const Core = (() => {
+  const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  // Numbers and ranges: $570M, 20% to 12.5%, 4.6x, 31,000, "40% to over 75%".
+  const NUMR = /\$?\d[\d,.]*\d?\s?(?:%|K|M|B|x)?(?:\s(?:to|and)\s(?:about\s|over\s|under\s)?\$?\d[\d,.]*\d?\s?(?:%|K|M|B|x)?)?/g;
+  const MARKR = /\*(.+?)\*/g;
+  const ANCHR = new RegExp("\\*(.+?)\\*|(" + NUMR.source + ")", "g");
+  // Anchors: *phrases* marked in content get a highlight, numbers get bold.
+  const mark = t => esc(t).replace(MARKR, "<mark>$1</mark>").replace(NUMR, m => `<b class="num">${m}</b>`);
+  const plain = t => String(t).replace(/\*/g, "");
+  const anchors = b => { const out = [], t = (b.opener || "") + " " + (b.body || ""); let m; ANCHR.lastIndex = 0; while ((m = ANCHR.exec(t))) out.push(m[1] || m[2]); return out; };
+
+  const NUM = /\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred|thousand|million|billion|half|double|triple|zero)\b/i;
+  const words = t => String(t).trim().split(/\s+/).filter(Boolean);
+  const norm = t => String(t).toLowerCase().replace(/[^a-z0-9$%. ]/g, " ").replace(/\s+/g, " ").trim();
+
+  // Did the answer contain the anchor? Numbers by their digits; phrases by substring (strict) or by most of their words (loose).
+  function hitAnchor(a, text, strict = true) {
+    const n = norm(text);
+    if (/\d/.test(a)) return (a.match(/\d[\d,.]*\d|\d/g) || []).every(d => n.includes(d.replace(/,/g, "")));
+    const p = norm(a); if (n.includes(p)) return true;
+    if (strict) return false;
+    const w = p.split(" ").filter(x => x.length > 2); return w.length > 0 && w.filter(x => n.includes(x)).length >= Math.ceil(w.length * 0.6);
+  }
+  const coverage = (target, text, strict) => anchors(target).map(a => ({ a, ok: hitAnchor(a, text, strict) }));
+
+  const compileBanned = banned => banned.map(b => ({ re: new RegExp(b.re, "i"), label: b.label }));
+  // Grade one spoken bit. checks: number in the first 15 words, under the limit, no inside-voice phrases, ended on the exit line (or one number for comp).
+  function grade(bit, text, seconds, { banned, exitKey }) {
+    const w = words(text), first = w.slice(0, 15).join(" "), last = w.slice(-15).join(" ");
+    const hits = banned.filter(b => b.re.test(text)).map(b => b.label);
+    const max = bit.max || 45;
+    const checks = [
+      { ok: NUM.test(first), label: "Number in the opener", detail: NUM.test(first) ? "" : "The first sentence had no number." },
+      { ok: seconds <= max, label: `Under ${max} seconds`, detail: `${seconds.toFixed(0)}s` },
+      { ok: hits.length === 0, label: "No inside-voice phrases", detail: hits.join(", ") },
+    ];
+    if (bit.exit !== "") checks.push({ ok: new RegExp(exitKey, "i").test(last), label: "Ended on the exit line", detail: "" });
+    else if (bit.id === "comp") checks.push({ ok: (text.match(/\d+/g) || []).length <= 1, label: "One number, then stop", detail: "" });
+    return { checks, pass: checks.every(c => c.ok), hits };
+  }
+
+  // Routing: word overlap with each bit's questions, keys and title, minus stop words. A key phrase counts three.
+  const STOP = new Set("a an the and or of to in on at for with about me my you your your's yours i we it is are do does did have has had would could can tell us this that what how why when where like bit little some any more so be been was were there here into from as if".split(" "));
+  const bagOf = b => new Set([...(b.asks || []), ...(b.keys || []), b.title || ""].join(" ").toLowerCase().replace(/[^a-z0-9%$ ]/g, " ").split(/\s+/).filter(x => x.length > 2 && !STOP.has(x)));
+  const isFollowup = (t, follow) => { const n = t.toLowerCase().replace(/[^a-z0-9%$' ]/g, " ").replace(/\s+/g, " ").trim(); return words(n).length <= 12 && follow.some(k => n.includes(k)); };
+  function route(utterance, bits) {
+    const w = words(String(utterance).toLowerCase().replace(/[^a-z0-9%$' ]/g, " ")); if (w.length > 25 || w.length < 3) return null;  // questions are short; answers are long
+    const t = w.join(" "); let best = null, bestN = 0, second = 0;
+    for (const b of bits) { const bag = b.bag || (b.bag = bagOf(b)); const n = w.filter(x => bag.has(x)).length + 3 * (b.keys || []).filter(k => t.includes(k)).length; if (n > bestN) { second = bestN; best = b; bestN = n; } else if (n > second) second = n; }
+    return best && bestN >= 2 && bestN > second ? best : null;  // two overlapping words, or one key phrase (worth 3); never a lone common word
+  }
+
+  // Session review: turns longer than 15 words count as answers (the mic can't tell who's talking).
+  function summary(turns, banned, limit = 45) {
+    const ans = turns.filter(t => words(t.text).length > 15); if (!ans.length) return null;
+    const all = ans.map(t => t.text).join("\n");
+    const hits = banned.map(b => { const m = [...all.matchAll(new RegExp(b.re.source, "gi"))]; return { label: b.label, n: m.length, q: m.length ? all.slice(Math.max(0, m[0].index - 40), m[0].index + 50).replace(/\s+/g, " ") : "" }; }).filter(h => h.n);
+    const first = t => words(t.text).slice(0, 10).join(" ") + "...";
+    return { n: ans.length, longest: Math.max(...ans.map(t => t.secs)), hits,
+      long: ans.filter(t => t.secs > limit).map(t => ({ first: first(t), secs: t.secs })),
+      noNum: ans.filter(t => !NUM.test(words(t.text).slice(0, 15).join(" "))).map(t => ({ first: first(t) })) };
+  }
+  // What was said after each feed card, up to the next card.
+  const saidAfter = (feed, i, turns) => { const end = feed[i + 1] ? feed[i + 1].at : Infinity; return turns.filter(t => t.at >= feed[i].at && t.at < end).map(t => t.text).join(" "); };
+
+  // ---------- The pack: one JSON object, validated here before the app uses it or saves a change. ----------
+  // {content: {exit, exitKey, clusters, followup, banned, how, bits}, stories: {ID: {title, say, Situation, Action, Result, Follow-up, Lesson}}, postings: {id: posting}}
+  const REC = ["Result", "Situation", "Action", "Follow-up", "Lesson"];
+  const BIT_FIELDS = ["id", "cluster", "title", "asks", "real", "opener", "body", "exit", "proof", "keys", "max", "drill", "truth"];
+  const nums = s => new Set((String(s).replace(/,/g, "").match(/\d[\d.]*\d|\d/g) || []));
+  // Every number spoken in a story must appear in its record (rounded forms like 31,000 for 31,302 pass). No record, no check.
+  function storyNumbers(st) {
+    const have = [...nums(REC.map(k => st[k] || "").join(" "))]; if (!have.length) return [];
+    return [...nums(plain(st.say || ""))].filter(n => !have.includes(n) && !have.some(h => { const r = n.replace(/0+$/, ""); return r.length >= 2 && h.startsWith(r); }));
+  }
+  const fill = (s, f) => String(s).replace(/\{(\w+)\}/g, (m, k) => k in f ? f[k] : m);
+  // The posting over the base bits: whyus takes the posting's opener and body, comp fills {target} and {fallback}, overrides replace fields, extra bits append.
+  function mergePosting(P, C, stories) {
+    const pid = P.id, bad = m => { throw new Error(`${P.name || pid}: ${m}`); };
+    const clusters = new Set(C.clusters.map(c => c.id)), over = P.overrides || {};
+    const f = { why_opener: (P.why_us || {}).opener || "", why_body: (P.why_us || {}).body || "", target: P.target || "", fallback: P.fallback || "" };
+    const bits = JSON.parse(JSON.stringify(C.bits.concat(P.extra || []))).map(b => {
+      for (const k of ["opener", "body"]) if (b[k]) b[k] = fill(b[k], f);
+      Object.assign(b, over[b.id] || {});
+      b = Object.assign({ exit: C.exit, drill: true, max: 45, body: "", proof: [], keys: [] }, b);
+      if (!clusters.has(b.cluster)) bad(`"${b.title || b.id}" has an unknown cluster.`);
+      if (b.drill && b.id !== "comp" && !NUM.test(b.opener || "")) bad(`the opener of "${b.title || b.id}" needs a number.`);
+      if (/\{\w+\}/.test(b.opener + b.body)) bad(`"${b.title || b.id}" has an unfilled placeholder.`);
+      if (!(b.asks || []).length || !b.real) bad(`"${b.title || b.id}" needs a question and the real question under it.`);
+      for (const sid of b.proof) if (!stories[sid]) bad(`"${b.title || b.id}" names story ${sid}, which doesn't exist.`);
+      if (b.truth && C.banned.some(r => new RegExp(r.re, "i").test(b.truth))) bad(`the true line of "${b.title || b.id}" uses an inside-voice phrase.`);
+      return b;
+    });
+    const ids = bits.map(b => b.id); if (new Set(ids).size !== ids.length) bad("two bits share an id.");
+    if ((P.questions || []).length !== 3) bad("it needs exactly three questions for them.");
+    for (const [id, o] of Object.entries(over)) { if (!ids.includes(id)) bad(`an override names bit "${id}", which doesn't exist.`); if (Object.keys(o).some(k => !BIT_FIELDS.includes(k))) bad(`the override on "${id}" has an unknown field.`); }
+    for (const r of P.rapport || []) if (!r.who || !r.src) bad("each rapport row needs who and a source.");
+    if (P.kill && !ids.includes(P.kill)) bad("the kill question names a bit that doesn't exist.");
+    return { id: pid, name: P.name, company: P.company, role: P.role, about: P.about || "", req: P.req || null, rapport: P.rapport || [], questions: P.questions, kill: P.kill || "", bits };
+  }
+  // Returns {data} for the app, or {error} with the first rule it broke, in words.
+  function merge(pack) {
+    try {
+      const C = pack.content, S = pack.stories || {};
+      for (const r of C.banned) new RegExp(r.re);
+      const stories = {};
+      for (const [sid, st] of Object.entries(S)) {
+        if (!st.title) throw new Error(`Story ${sid} needs a title.`);
+        const miss = storyNumbers(st); if (miss.length) throw new Error(`Story "${st.title}" says ${miss.join(", ")}, which isn't in its record.`);
+        stories[sid] = { title: st.title, say: st.say || st.Result || st.title, db: Object.fromEntries(REC.filter(k => st[k]).map(k => [k, st[k]])) };
+      }
+      const postings = Object.values(pack.postings || {}).sort((a, b) => a.id < b.id ? -1 : 1).map(P => mergePosting(P, C, S));
+      if (!postings.length) throw new Error("The pack needs at least one interview.");
+      return { data: { postings, clusters: C.clusters, banned: C.banned, exit: C.exit, exitKey: C.exitKey, how: C.how, stories, followup: C.followup, about: pack.about || "" } };
+    } catch (e) { return { error: e.message }; }
+  }
+
+  return { esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, summary, saidAfter, storyNumbers, merge };
+})();
+if (typeof module !== "undefined") module.exports = Core;

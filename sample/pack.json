@@ -1,0 +1,587 @@
+{
+ "subtextPack": 1,
+ "about": "Sample pack. The persona, Sam Rivera, is fictional; every number is invented for the demo.",
+ "content": {
+  "exit": "That's the short version. I can go deeper on any of it.",
+  "exitKey": "short version",
+  "clusters": [
+   {
+    "id": "me",
+    "name": "Me",
+    "icon": "person",
+    "color": "var(--accent-text)",
+    "col": 0
+   },
+   {
+    "id": "team",
+    "name": "Team",
+    "icon": "groups",
+    "color": "var(--chart-series-4)",
+    "col": 0
+   },
+   {
+    "id": "craft",
+    "name": "Craft",
+    "icon": "analytics",
+    "color": "var(--chart-series-3)",
+    "col": 1
+   },
+   {
+    "id": "why",
+    "name": "Why",
+    "icon": "explore",
+    "color": "var(--chart-series-5)",
+    "col": 2
+   },
+   {
+    "id": "soft",
+    "name": "Soft spots",
+    "icon": "shield",
+    "color": "var(--status-critical-text)",
+    "col": 2
+   },
+   {
+    "id": "comp",
+    "name": "Comp",
+    "icon": "payments",
+    "color": "var(--status-success-text)",
+    "col": 3
+   },
+   {
+    "id": "ask",
+    "name": "Ask",
+    "icon": "help",
+    "color": "var(--accent-dark)",
+    "col": 3
+   },
+   {
+    "id": "lines",
+    "name": "Lines",
+    "icon": "record_voice_over",
+    "color": "var(--slate)",
+    "col": 3
+   },
+   {
+    "id": "rapport",
+    "name": "Rapport",
+    "icon": "handshake",
+    "color": "var(--status-review)",
+    "col": 3
+   }
+  ],
+  "followup": [
+   "tell me more",
+   "say more",
+   "more about that",
+   "how did you",
+   "walk me through",
+   "what happened",
+   "give me an example",
+   "for example",
+   "go deeper",
+   "the story",
+   "expand on",
+   "specifically",
+   "what did you do"
+  ],
+  "banned": [
+   {
+    "re": "\\bsorry\\b",
+    "label": "sorry"
+   },
+   {
+    "re": "\\b(i'?m|i am) not (a|an|the|really|looking)\\b",
+    "label": "I'm not a..."
+   },
+   {
+    "re": "\\b(i'?m|i am) not (currently |at the moment )?(leading|managing|running)\\b",
+    "label": "I'm not leading..."
+   },
+   {
+    "re": "\\bat the moment i\\b",
+    "label": "at the moment I..."
+   },
+   {
+    "re": "\\bconfus",
+    "label": "confusing"
+   },
+   {
+    "re": "\\brambl",
+    "label": "rambling"
+   },
+   {
+    "re": "\\blong answer\\b",
+    "label": "long answer"
+   },
+   {
+    "re": "\\bmore than you needed\\b",
+    "label": "more than you needed"
+   },
+   {
+    "re": "\\bto be honest\\b",
+    "label": "to be honest"
+   },
+   {
+    "re": "\\bi should be\\b",
+    "label": "I should be"
+   }
+  ],
+  "how": [
+   "A bit is 30 to 45 seconds: an opener with a number, two or three sentences, the exit line. A dozen bits cover an interview.",
+   "Every surface question has a real question under it. The bit answers the real one. 'You've never run a team?' means 'Can you run mine?'",
+   "Drill out loud until each bit has three clean passes. Clean means: number in the opener, under the limit, no inside-voice phrases, ended on the exit line.",
+   "On the call, Live shows one light: amber at 40 seconds, red at 60, STOP on an inside-voice phrase. Each question that lands adds its bit to the feed; the same question doesn't add it twice.",
+   "Two lines work on any question: the exit line, and 'Do you want the two-sentence version or the story?' If they cut in: 'Let me stop there.'",
+   "Every bit has a story behind it (the proof IDs): 60 seconds, drilled as its own pass with Go deeper. In Live, 'tell me more' adds the story to the feed.",
+   "Soft-spot bits carry a true line. Say the truth that way, once, then move on.",
+   "When they ask for your questions: the close (three numbers, one question), then the three questions on the card.",
+   "After Stop, each card shows which anchors you said and which you missed.",
+   "Speech stays on this machine except for the browser's own transcription. Nothing is stored but your pass counts."
+  ],
+  "bits": [
+   {
+    "id": "intro",
+    "cluster": "me",
+    "title": "Tell me about yourself",
+    "asks": [
+     "Tell me about yourself.",
+     "Walk me through your background."
+    ],
+    "real": "Why should I keep listening?",
+    "opener": "*I keep customers*: at Brightline I took net revenue retention from 88% to *104% in 18 months* on a $12M book.",
+    "body": "Before that I ran onboarding at a 40-person startup and *cut time to first value from 31 days to 9*. I've led a team of *four CSMs* and I like the part where the numbers move because the customers did.",
+    "proof": [
+     "CS01",
+     "CS02",
+     "LD01"
+    ],
+    "keys": [
+     "about yourself",
+     "your background",
+     "introduce yourself",
+     "your story"
+    ]
+   },
+   {
+    "id": "team",
+    "cluster": "team",
+    "title": "Have you run a team",
+    "asks": [
+     "Have you led a customer success team?",
+     "This is a director role. Have you managed people?"
+    ],
+    "real": "Can you run my team?",
+    "opener": "Yes. At Brightline I led *four CSMs* for two years, and *two of them were promoted* on my watch.",
+    "body": "I run a *weekly book review*, one page per CSM: renewals due, risks, expansion. The test of a manager is *what happens when they're out*, and my team closed the quarter at 101% the month I was on leave.",
+    "truth": "I've led four people, not forty. The next step up is the job I'm here for.",
+    "proof": [
+     "LD01",
+     "CS03"
+    ],
+    "keys": [
+     "led a team",
+     "managed people",
+     "direct reports",
+     "people manager",
+     "run a team"
+    ]
+   },
+   {
+    "id": "retention",
+    "cluster": "craft",
+    "title": "Retention",
+    "asks": [
+     "How do you approach retention?",
+     "How would you reduce churn here?"
+    ],
+    "real": "Can you see churn coming and prove it?",
+    "opener": "At Brightline the *health score* I built cut logo churn from *14% to 8%* in a year.",
+    "body": "Three inputs: *product usage, support volume, and whether the champion still works there*. Alerts go to the CSM at 60 days out, not at renewal. I'd measure it here the same way: *one score, one owner, one date*.",
+    "proof": [
+     "CS01"
+    ],
+    "keys": [
+     "retention",
+     "churn",
+     "renewal",
+     "nrr",
+     "health score",
+     "at risk"
+    ]
+   },
+   {
+    "id": "onboarding",
+    "cluster": "craft",
+    "title": "Onboarding",
+    "asks": [
+     "How do you think about onboarding?",
+     "What does a good first 30 days look like for a customer?"
+    ],
+    "real": "Will customers reach value before they lose patience?",
+    "opener": "I define *first value* as one thing the customer can show their boss, and I got it from *31 days to 9*.",
+    "body": "A *two-week plan with three milestones*, signed by the customer on day one. The CSM owns the date, not the ticket queue. Anything that slipped past 14 days got *my name on it*.",
+    "proof": [
+     "CS02"
+    ],
+    "keys": [
+     "onboarding",
+     "time to value",
+     "first value",
+     "implementation",
+     "kickoff"
+    ]
+   },
+   {
+    "id": "plan90",
+    "cluster": "craft",
+    "title": "First 90 days",
+    "asks": [
+     "What would your first 90 days look like?"
+    ],
+    "real": "Do you have a plan or a vibe?",
+    "opener": "Three stages: days 1 to 30 *listen and read every renewal*, 31 to 60 *one scorecard*, 61 to 90 *the playbook*.",
+    "body": "Listen means every CSM, the top 20 accounts, and Support. The scorecard is *health, renewals due, expansion*, one page the whole company can read. Then the renewal playbook, with *the 60-day alert* as the first rule.",
+    "proof": [
+     "CS03",
+     "CS01"
+    ],
+    "keys": [
+     "90 days",
+     "ninety days",
+     "first 30",
+     "30 60 90",
+     "first three months",
+     "first quarter"
+    ]
+   },
+   {
+    "id": "leave",
+    "cluster": "why",
+    "title": "Why leave",
+    "asks": [
+     "Why are you leaving Brightline?",
+     "Why are you looking?"
+    ],
+    "real": "Will you accept, and will you stay?",
+    "opener": "I built the retention engine at Brightline in *18 months* and it runs without me.",
+    "body": "I want to do it at a company that's *bigger, growing, and ready to put a director behind it*.",
+    "truth": "There's no director path at Brightline. I asked.",
+    "proof": [
+     "CS01",
+     "CS03"
+    ],
+    "keys": [
+     "why leave",
+     "why are you looking",
+     "why now",
+     "leaving brightline",
+     "why move"
+    ]
+   },
+   {
+    "id": "whyus",
+    "cluster": "why",
+    "title": "Why us",
+    "asks": [
+     "Why this company?",
+     "Why this role?"
+    ],
+    "real": "Did you do the homework, and do you want this?",
+    "opener": "{why_opener}",
+    "body": "{why_body}",
+    "proof": [
+     "CS01"
+    ],
+    "keys": [
+     "why us",
+     "why this role",
+     "why this company",
+     "what attracted",
+     "interested in us"
+    ]
+   },
+   {
+    "id": "manager",
+    "cluster": "soft",
+    "title": "What your manager would say",
+    "asks": [
+     "What would your manager say are your strengths and weaknesses?"
+    ],
+    "real": "Are you safe to hire?",
+    "opener": "She'd say I *close the loop*: 104% NRR, and that I *hold on to accounts too long* before escalating.",
+    "body": "She's right about the second one. The fix was a rule, not a feeling: *any account red for 14 days goes to the VP*, and I wrote it into the playbook.",
+    "truth": "I escalate late. I built a rule so I don't have to decide.",
+    "proof": [
+     "CS03"
+    ],
+    "keys": [
+     "your manager",
+     "your boss",
+     "strength",
+     "weakness",
+     "weaknesses",
+     "references say"
+    ]
+   },
+   {
+    "id": "failure",
+    "cluster": "soft",
+    "title": "A failure",
+    "asks": [
+     "Tell me about a failure.",
+     "Tell me about a time something didn't work."
+    ],
+    "real": "Can you own a mistake without drama?",
+    "opener": "The *Q3 expansion push*: I set a target of 15% and we landed at 6%.",
+    "body": "I'd pointed the team at upsell before the *health score* was trusted, so they pitched accounts that were quietly red. The lesson was *retention first, then expansion*, and the next two quarters hit.",
+    "truth": "I pushed expansion before the data earned it. Six percent, not fifteen.",
+    "proof": [
+     "CS01"
+    ],
+    "keys": [
+     "failure",
+     "failed",
+     "mistake",
+     "didn't work",
+     "went wrong",
+     "regret"
+    ]
+   },
+   {
+    "id": "comp",
+    "cluster": "comp",
+    "title": "Salary",
+    "asks": [
+     "What are your salary requirements?",
+     "What are you looking for in comp?"
+    ],
+    "real": "Are you in budget?",
+    "opener": "I'm targeting {target} base.",
+    "body": "*Then stop.* If they push: {fallback} *Then stop again.* Never agree to their number in the same breath.",
+    "exit": "",
+    "max": 12,
+    "proof": [],
+    "keys": [
+     "salary",
+     "compensation",
+     "comp expectations",
+     "base",
+     "looking for in terms of",
+     "budget",
+     "range"
+    ]
+   },
+   {
+    "id": "close",
+    "cluster": "ask",
+    "title": "The close",
+    "asks": [
+     "Any questions for me?",
+     "Anything you'd like to add?"
+    ],
+    "real": "Close it, then steer.",
+    "opener": "Three things to leave you with: *NRR from 88% to 104%*, *churn from 14% to 8%*, and *first value from 31 days to 9*.",
+    "body": "Then one question: *what would the next conversation look like?* Then your questions, below.",
+    "exit": "",
+    "max": 25,
+    "proof": [
+     "CS01",
+     "CS02"
+    ],
+    "keys": [
+     "any questions",
+     "questions for me",
+     "anything else",
+     "anything to add",
+     "wrap up",
+     "before we finish",
+     "out of time"
+    ]
+   },
+   {
+    "id": "exit",
+    "cluster": "lines",
+    "title": "The exit line",
+    "asks": [
+     "Any question, when the bit is done."
+    ],
+    "real": "Hand the turn back without deciding when.",
+    "opener": "That's the short version. I can go deeper on any of it.",
+    "body": "The line decides when you stop, so you don't have to. Silence after it is their turn.",
+    "exit": "",
+    "drill": false,
+    "proof": [],
+    "keys": []
+   },
+   {
+    "id": "choice",
+    "cluster": "lines",
+    "title": "Short or story",
+    "asks": [
+     "Any broad question."
+    ],
+    "real": "Let them pick the length.",
+    "opener": "Do you want the two-sentence version or the story?",
+    "body": "They pick, you deliver exactly that. It reads as confidence, and it ends the guessing about length.",
+    "exit": "",
+    "drill": false,
+    "proof": [],
+    "keys": []
+   },
+   {
+    "id": "warmth",
+    "cluster": "lines",
+    "title": "The warmth line",
+    "asks": [
+     "Once per call, on a story you liked."
+    ],
+    "real": "Show one feeling on purpose.",
+    "opener": "Honestly, that part was fun.",
+    "body": "Once, after a result, then move on. Not improvised, not twice.",
+    "exit": "",
+    "drill": false,
+    "proof": [],
+    "keys": []
+   },
+   {
+    "id": "clarify",
+    "cluster": "lines",
+    "title": "If they look confused",
+    "asks": [
+     "A puzzled face, or 'say more about that'."
+    ],
+    "real": "Repair without narrating.",
+    "opener": "Let me say that a simpler way.",
+    "body": "One clarifying sentence. Never 'that's confusing' or 'sorry'.",
+    "exit": "",
+    "drill": false,
+    "proof": [],
+    "keys": []
+   },
+   {
+    "id": "stopthere",
+    "cluster": "lines",
+    "title": "If they cut in",
+    "asks": [
+     "They interrupt mid-bit."
+    ],
+    "real": "Yield without restarting.",
+    "opener": "Let me stop there.",
+    "body": "Answer what they just asked. Don't go back to the top of the bit; the rest is theirs to ask for.",
+    "exit": "",
+    "drill": false,
+    "proof": [],
+    "keys": []
+   }
+  ]
+ },
+ "stories": {
+  "CS01": {
+   "title": "The health score",
+   "say": "At Brightline the health score cut *logo churn from 14% to 8%* and took net revenue retention from 88% to 104%. Churn was spotted by anecdote: a CSM had a feeling, usually late. I built a *weighted score from product usage, support volume and whether the champion was still there*, with an alert to the CSM at 60 days before renewal. The hard part was trust: Support thought ticket volume meant engagement, so I showed them the *twelve accounts that churned with zero tickets*. Lesson: *measure first, then let people argue with the number*.",
+   "Situation": "At-risk customers were spotted by anecdote, usually late.",
+   "Action": "Built a weighted health score from product usage, support volume and champion status, with an alert to the CSM 60 days before renewal.",
+   "Result": "Cut logo churn from 14% to 8% in a year and lifted net revenue retention from 88% to 104% in 18 months on a $12M book.",
+   "Follow-up": "Support believed ticket volume meant engagement; twelve accounts churned with zero tickets, which settled it.",
+   "Lesson": "Measure first, then let people argue with the number."
+  },
+  "CS02": {
+   "title": "First value in nine days",
+   "say": "At a 40-person startup I ran onboarding and cut *time to first value from 31 days to 9*. First value meant one report the customer could show their boss, and nobody had defined it. I wrote a *two-week plan with three milestones*, signed by the customer on day one, and gave the CSM the date, not the ticket queue. The hard part was engineering: the first milestone needed a setting that took a developer, so I made the business case and it shipped in *six weeks*. Lesson: *define value as something the customer can show, then count the days*.",
+   "Situation": "First value was undefined, so onboarding drifted.",
+   "Action": "Defined first value as one report the customer could show their boss; a two-week plan with three milestones signed by the customer on day one; the CSM owned the date.",
+   "Result": "Cut time to first value from 31 days to 9 at a 40-person startup.",
+   "Follow-up": "The first milestone needed an engineering change; the business case got it shipped in six weeks.",
+   "Lesson": "Define value as something the customer can show, then count the days."
+  },
+  "CS03": {
+   "title": "The renewal playbook",
+   "say": "At Brightline I wrote the renewal playbook that moved the team from *reacting at 30 days to working at 90*, and the quarter I was on leave they closed at 101%. Renewals used to show up as a date on a calendar. I turned the book into a *weekly one-page review per CSM*: renewals due, risks, expansion, and a rule that *any account red for 14 days goes to the VP*. The hard part was my own habit of holding accounts too long, so I wrote the rule to take the decision away from me. Lesson: *a playbook is a set of rules you'd follow on your worst day*.",
+   "Situation": "Renewals were a date on a calendar.",
+   "Action": "A weekly one-page review per CSM (renewals due, risks, expansion) and a rule that any account red for 14 days goes to the VP.",
+   "Result": "Moved the team from reacting at 30 days to working at 90; the team closed a quarter at 101% during a month on leave.",
+   "Follow-up": "Own habit of holding accounts too long; the rule took the decision away.",
+   "Lesson": "A playbook is a set of rules you'd follow on your worst day."
+  },
+  "LD01": {
+   "title": "Leading four CSMs",
+   "say": "I led *four CSMs* at Brightline for two years, and *two were promoted*. When I took the team, each CSM ran their book their own way and the numbers were invisible until renewal. I set one review, one page each, and *coached in the review, not in the moment*. The hard part was the first promotion: it meant handing my best accounts to a newer person, and the book dipped for a quarter before it came back. Lesson: *a team that runs without you is the point, not the risk*.",
+   "Situation": "Each CSM ran their book their own way; numbers were invisible until renewal.",
+   "Action": "One weekly review, one page per CSM; coaching in the review, not in the moment.",
+   "Result": "Led four CSMs for two years; two were promoted.",
+   "Follow-up": "The first promotion meant handing the best accounts to a newer person; the book dipped for a quarter before recovering.",
+   "Lesson": "A team that runs without you is the point, not the risk."
+  }
+ },
+ "postings": {
+  "lumen": {
+   "id": "lumen",
+   "name": "Lumen Health, Director CS",
+   "company": "Lumen Health",
+   "role": "Director of Customer Success",
+   "about": "Fictional posting for the sample pack: a 200-person healthcare SaaS company hiring its first Director of Customer Success. Invented for the demo.",
+   "notes": [
+    "Strong: retention, onboarding, playbooks.",
+    "Partial: team size (four reports; the role has nine).",
+    "Gap: healthcare compliance experience."
+   ],
+   "target": "$165K",
+   "fallback": "If $150K plus a bonus is the budget, I'd want to see the bonus terms.",
+   "why_us": {
+    "opener": "*You're hiring your first Director of CS*, and the last two companies I joined had no retention engine either.",
+    "body": "The role owns *renewals, onboarding and the health score*, which is the exact loop I built at Brightline. And healthcare customers churn slowly and loudly, which means *the 60-day alert matters more here*, not less."
+   },
+   "kill": "team",
+   "questions": [
+    "What does the CEO want different about customer success a year from now?",
+    "How are the nine CSMs split between onboarding and renewals today?",
+    "Which three accounts would you lose sleep over this quarter, and why?"
+   ],
+   "rapport": [
+    {
+     "who": "Dana Okafor",
+     "fact": "VP of Customer Experience. Came up through support, eight years at the company.",
+     "use": "Ask what support taught her that CS forgets.",
+     "src": "Company website, 2026-10-27 (fictional)"
+    }
+   ],
+   "overrides": {
+    "team": {
+     "asks": [
+      "You've led four people. This team is nine. Can you make that jump?",
+      "Have you managed managers?"
+     ]
+    },
+    "retention": {
+     "asks": [
+      "Healthcare customers are different. How would you reduce churn here?"
+     ]
+    }
+   },
+   "extra": [
+    {
+     "id": "compliance",
+     "cluster": "soft",
+     "title": "Healthcare compliance",
+     "asks": [
+      "Have you worked with HIPAA-covered customers?"
+     ],
+     "real": "Will you embarrass us in front of a hospital?",
+     "opener": "Not under HIPAA, and I'd say so. I have run *security questionnaires for 30 enterprise accounts*, which is the same muscle.",
+     "body": "The first 30 days I'd *sit with your compliance lead* and learn what a hospital asks, and I'd put it in the onboarding plan as a milestone, not a surprise.",
+     "truth": "No HIPAA experience. I'll learn it in the first month and say so until I have.",
+     "proof": [
+      "CS02"
+     ],
+     "keys": [
+      "hipaa",
+      "compliance",
+      "healthcare",
+      "security questionnaire",
+      "regulated"
+     ]
+    }
+   ]
+  }
+ }
+}

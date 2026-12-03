@@ -1,0 +1,54 @@
+// Run: node tests/core.test.js. One assert per behaviour the app depends on.
+const assert = require("node:assert/strict");
+const C = require("../src/core.js");
+const banned = C.compileBanned([{ re: "\\bsorry\\b", label: "sorry" }, { re: "\\b(i'?m|i am) not (currently |at the moment )?(leading|managing|running)\\b", label: "I'm not leading..." }]);
+const cfg = { banned, exitKey: "short version" };
+const bit = { id: "team", title: "Leading a team", asks: ["Have you led a team like this?", "Who reports to you now?"], keys: ["direct reports", "led a team", "people manager"], opener: "Yes. At Brightline I led *four CSMs, two of them promoted*.", body: "Took renewals from about 88% to over 104%.", exit: "x", max: 45 };
+let n = 0; const t = (name, f) => { f(); n++; };
+
+t("anchors: phrases and numbers in order", () => assert.deepEqual(C.anchors(bit), ["four CSMs, two of them promoted", "88% to over 104%"]));
+t("anchors: ranges and units", () => assert.deepEqual(C.anchors({ opener: "cut churn from 20% to 12.5% for a $570M business, 4.6x", body: "" }), ["20% to 12.5%", "$570M", "4.6x"]));
+t("mark: escapes html, bolds numbers, highlights phrases", () => assert.equal(C.mark("*a <b>* 3%"), '<mark>a &lt;b&gt;</mark> <b class="num">3%</b>'));
+
+t("grade: clean pass", () => assert.equal(C.grade(bit, "Yes. At Brightline I led four CSMs. That is the short version. I can go deeper.", 30, cfg).pass, true));
+t("grade: number word counts", () => assert.equal(C.grade(bit, "Four CSMs at Brightline. short version", 10, cfg).checks[0].ok, true));
+t("grade: no number up front fails", () => assert.equal(C.grade(bit, "Well I led a team at Brightline with reports and it went fine, short version", 10, cfg).checks[0].ok, false));
+t("grade: over time fails", () => assert.equal(C.grade(bit, "4 CSMs short version", 46, cfg).checks[1].ok, false));
+t("grade: banned phrase fails and is named", () => { const g = C.grade(bit, "4 CSMs. I'm not currently leading anyone. short version", 10, cfg); assert.equal(g.checks[2].ok, false); assert.deepEqual(g.hits, ["I'm not leading..."]); });
+t("grade: missing exit line fails", () => assert.equal(C.grade(bit, "4 CSMs and that is all", 10, cfg).checks[3].ok, false));
+t("grade: comp wants one number then stop", () => { const comp = { id: "comp", exit: "", max: 12 }; assert.equal(C.grade(comp, "I'm targeting 225K base.", 5, cfg).pass, true); assert.equal(C.grade(comp, "225K base, or 200K with equity", 5, cfg).pass, false); });
+
+const bits = [bit, { id: "intro", title: "Tell me about yourself", asks: ["Tell me about yourself.", "Walk me through your background."], keys: ["about yourself", "your background"] }, { id: "churn", title: "Churn and retention", asks: ["How would you approach churn?"], keys: ["churn", "retention", "nrr"] }];
+t("route: loose phrasing lands", () => assert.equal(C.route("so tell me a bit about yourself", bits).id, "intro"));
+t("route: key phrase wins", () => assert.equal(C.route("you don't have any direct reports right now do you", bits).id, "team"));
+t("route: churn", () => assert.equal(C.route("how do you think about churn and retention", bits).id, "churn"));
+t("route: long answers are not questions", () => assert.equal(C.route("yes at brightline I led four customer success managers and when our head of success left I ran the renewals desk too and took net retention from about eighty eight percent to over one hundred and four", bits), null));
+t("route: unrelated short phrase routes nowhere", () => assert.equal(C.route("thanks for your time today", bits), null));
+t("route: a tie routes nowhere", () => assert.equal(C.route("team reports walk through", bits), null));
+t("followup: detected, short only", () => { const f = ["tell me more", "how did you"]; assert.equal(C.isFollowup("can you tell me more about that", f), true); assert.equal(C.isFollowup("tell me more about the health score and how did you build it and what did the CS team think and did it work at all honestly", f), false); });
+
+t("hitAnchor: number by digits", () => assert.equal(C.hitAnchor("20% to 12.5%", "we cut churn from 20 percent to 12.5 percent"), true));
+t("hitAnchor: phrase strict", () => { assert.equal(C.hitAnchor("health score", "the health score did it"), true); assert.equal(C.hitAnchor("one customer record, one ARR number", "one record one number", true), false); });
+t("hitAnchor: phrase loose", () => assert.equal(C.hitAnchor("one customer record, one ARR number", "one customer record and one arr figure", false), true));
+
+t("summary: counts answers, long ones, no-number ones, banned", () => {
+  const s = C.summary([{ text: "short reply", secs: 3, at: 0 }, { text: "sorry this is a long answer with many words in it and no number at all anywhere in the first fifteen words right", secs: 50, at: 1 }], banned);
+  assert.equal(s.n, 1); assert.equal(s.long.length, 1); assert.equal(s.noNum.length, 1); assert.equal(s.hits[0].label, "sorry");
+});
+t("summary: nothing said", () => assert.equal(C.summary([], banned), null));
+t("saidAfter: text between cards", () => { const feed = [{ at: 10 }, { at: 50 }]; const turns = [{ at: 12, text: "a" }, { at: 30, text: "b" }, { at: 60, text: "c" }]; assert.equal(C.saidAfter(feed, 0, turns), "a b"); assert.equal(C.saidAfter(feed, 1, turns), "c"); });
+
+// The pack rules (formerly build.py): the sample passes, and each rule refuses what breaks it.
+const sample = require("../sample/pack.json");
+const broken = f => { const p = JSON.parse(JSON.stringify(sample)); f(p); return C.merge(p).error || ""; };
+t("merge: the sample pack is valid", () => { const r = C.merge(sample); assert.equal(r.error, undefined); assert.ok(r.data.postings[0].bits.length > 10); });
+t("merge: fills why-us and comp from the posting", () => { const b = C.merge(sample).data.postings[0].bits; assert.match(b.find(x => x.id === "comp").opener, /\$165K/); assert.doesNotMatch(b.find(x => x.id === "whyus").opener, /\{/); });
+t("merge: an opener with no number is refused", () => assert.match(broken(p => { p.content.bits[0].opener = "I like customers."; }), /needs a number/));
+t("merge: a story number not in its record is refused", () => assert.match(broken(p => { p.stories.CS01.say += " It saved 77 hours."; }), /77/));
+t("merge: a story with no record skips the number check", () => assert.equal(broken(p => { p.stories.X1 = { title: "New", say: "Cut costs 40%." }; }), ""));
+t("merge: a proof ID with no story is refused", () => assert.match(broken(p => { p.content.bits[0].proof.push("NOPE"); }), /NOPE/));
+t("merge: three questions per interview", () => assert.match(broken(p => { p.postings.lumen.questions.pop(); }), /three questions/));
+t("merge: an override on a missing bit is refused", () => assert.match(broken(p => { p.postings.lumen.overrides.ghost = { title: "x" }; }), /ghost/));
+t("merge: a story's say defaults to its Result", () => { const p = JSON.parse(JSON.stringify(sample)); p.stories.X1 = { title: "New", Result: "Cut churn 5%." }; assert.equal(C.merge(p).data.stories.X1.say, "Cut churn 5%."); });
+
+console.log(`core tests: ${n} passed`);
