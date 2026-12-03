@@ -33,7 +33,7 @@
       </div>
     </div>
   </aside>
-  <main class="ds-app-main" id="main"><div id="view"></div></main>
+  <main class="ds-app-main" id="main"><div id="note"></div><div id="view"></div></main>
   <div id="announce" class="ds-sr-only" aria-live="polite" aria-atomic="true"></div>
 </div>
 <dialog id="bit" class="ds-modal" aria-labelledby="bit-title">
@@ -42,6 +42,13 @@
       <button type="button" class="ds-button is-minimal is-small" id="bit-close">Close</button></div>
     <div class="ds-modal-body" id="bit-body"></div>
     <div class="ds-modal-foot" id="bit-foot"><button type="button" class="ds-button is-small is-primary" id="bit-drill"><span class="mi">mic</span> Drill this one</button></div>
+  </div>
+</dialog>
+<dialog id="ask" class="ds-modal" aria-labelledby="ask-title" aria-describedby="ask-body">
+  <div class="ds-frosted-glass ds-modal-surface">
+    <div class="ds-modal-head"><h2 class="ds-modal-title" id="ask-title"></h2></div>
+    <div class="ds-modal-body"><p id="ask-body"></p></div>
+    <div class="ds-modal-foot"><span class="spacer"></span><button type="button" class="ds-button is-small" id="ask-no">Cancel</button><button type="button" class="ds-button is-small is-primary" id="ask-yes"></button></div>
   </div>
 </dialog>
 <script src="src/core.js"></script>

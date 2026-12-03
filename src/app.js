@@ -85,6 +85,13 @@ function openDlg(title, desc, body, drillId, foot = "", sheet = false) {
   const f = $("#bit-foot"); f.innerHTML = (dlgBit ? `<button type="button" class="ds-button is-small is-primary" id="bit-drill"><span class="mi">mic</span> Drill this one</button>` : "") + foot;
   f.style.display = f.innerHTML ? "" : "none"; if (!dlg.open) dlg.showModal(); $("#bit-body").scrollTop = 0;
 }
+// Confirm in the app's own dialog: title, consequence, the action's name. Resolves true or false.
+function ask(title, body, yes = "OK", danger = false) {
+  return new Promise(done => { const d = $("#ask"), y = $("#ask-yes"); $("#ask-title").textContent = title; $("#ask-body").textContent = body;
+    y.textContent = yes; y.classList.toggle("is-danger", danger); y.classList.toggle("is-primary", !danger);
+    const end = v => { d.onclose = null; if (d.open) d.close(); done(v); };
+    y.onclick = () => end(true); $("#ask-no").onclick = () => end(false); d.onclose = () => end(false); d.showModal(); $("#ask-no").focus(); });
+}
 // Toasts: one line, bottom center, gone in a moment. For saved, copied, reset.
 let toastTimer = null;
 function toast(msg, tone = "success") {
@@ -107,7 +114,18 @@ $("#bit-body").addEventListener("click", e => {
 // ---------- Editor: bits, stories, interviews. Each save changes a copy of the pack, checks it against the content rules (Core.merge), keeps it in this browser, and reloads. ----------
 const field = (id, label, value, kind = "input", hint = "") => `<div class="ds-field"><label class="ds-field-label" for="${id}">${label}${hint ? ` <span class="muted" style="font-weight:400">${hint}</span>` : ""}</label>${kind === "textarea" ? `<textarea class="ds-input" id="${id}" rows="3">${esc(value)}</textarea>` : `<input class="ds-input" id="${id}" value="${esc(value).replace(/"/g, "&quot;")}">`}</div>`;
 const lines = v => v.split("\n").map(x => x.trim()).filter(Boolean), commas = v => v.split(",").map(x => x.trim()).filter(Boolean);
-const edMsg = (text, cls = "bad") => { const m = $("#ed-msg"); if (m) { m.textContent = text; m.className = cls; } };
+const ERR_FIELD = [[/opener of/, "e-opener", "e-why1"], [/isn't in its record/, "e-say"], [/three questions/, "e-qs"], [/names story/, "e-proof"], [/true line/, "e-truth"], [/rapport/, "e-rap"],
+  [/needs a title/, "e-title"], [/needs a question/, "e-asks"], [/link needs/, "r-url"], [/20 MB|store the file/, "r-file"], [/Company name|already in your interviews/, "m-company"], [/needs an id|already exists/, "e-id"], [/the Result, or/, "e-Result"],
+  [/API key/, "b-key"], [/job description text/, "r-text"]];
+// The footer says it; the field it concerns is marked and focused, so the fix is where the eye lands.
+function edMsg(text, cls = "bad") {
+  const m = $("#ed-msg"); if (m) { m.textContent = text; m.className = cls; }
+  for (const x of document.querySelectorAll("#bit .field-err")) x.remove(); for (const x of document.querySelectorAll('#bit [aria-invalid="true"]')) x.removeAttribute("aria-invalid");
+  if (cls !== "bad") return;
+  const hit = ERR_FIELD.find(([re]) => re.test(text)), el = hit && hit.slice(1).map(id => document.getElementById(id)).find(Boolean); if (!el) return;
+  (el.closest(".ds-field") || el.parentElement).insertAdjacentHTML("beforeend", `<div class="field-err">${esc(text.replace(/^Not saved\. /, ""))}</div>`);
+  el.setAttribute("aria-invalid", "true"); el.focus();
+}
 // change(pack) edits the copy in place and returns nothing, or a sentence saying why it can't.
 function commit(change, btn, msg = "Saved") {
   const p = JSON.parse(JSON.stringify(PACK));
@@ -175,17 +193,17 @@ function editStory(sid) {
     (p.stories = p.stories || {})[id] = rec;
     const l = $("#e-link") && $("#e-link").value; if (l) linkStory(p, l, id);
   }, e.currentTarget);
-  if (sid) $("#e-del").onclick = e => { if (!confirm(`Delete "${s.title}"? It comes off every bit it backs up. This can't be undone.`)) return;
-    commit(p => { delete p.stories[sid]; for (const b of allBits(p)) if (b.proof) b.proof = b.proof.filter(x => x !== sid); }, e.currentTarget, "Deleted"); };
+  if (sid) $("#e-del").onclick = async e => { const btn = e.currentTarget; if (!await ask(`Delete "${s.title}"?`, "It comes off every bit it backs up. This can't be undone.", "Delete", true)) return;
+    commit(p => { delete p.stories[sid]; for (const b of allBits(p)) if (b.proof) b.proof = b.proof.filter(x => x !== sid); }, btn, "Deleted"); };
 }
 function storiesView() {
   const used = sid => drillable.filter(b => b.proof.includes(sid));
   const cards = Object.entries(STORY).map(([sid, s]) => { const u = used(sid);
+    const res = s.db.Result;
     return `<section class="ds-card storycard"><header><i class="dot s${storyStatus(sid)}"></i><h3>${esc(s.title)}</h3><span class="muted">${sid}</span></header>
-      <div class="script">${mark(s.say)}</div><p class="muted small">${u.length ? "Proof for: " + u.map(b => esc(b.title)).join(", ") : "Not proof for any bit yet. Pick one in Edit to drill it."}</p>
+      ${res ? `<p class="result">${esc(res)}</p><details class="say"><summary>Say it in a minute</summary>${strip({ opener: s.say, body: "" })}<div class="script">${mark(s.say)}</div></details>` : `<div class="script">${mark(s.say)}</div>`}<p class="muted small">${u.length ? "Proof for: " + u.map(b => esc(b.title)).join(", ") : "Not proof for any bit yet. Pick one in Edit to drill it."}</p>
       <div class="actions">${u.length ? `<button type="button" class="ds-button is-small" data-sdrill="${sid}"><span class="mi">mic</span> Drill</button>` : ""}${editBtn("story", sid)}</div></section>`; });
   return `<div class="page">${pageHead("Stories", `<button type="button" class="ds-button is-small is-primary" id="st-new"><span class="mi">add</span> New story</button>`)}
-    <p class="muted">Your job stories. Each one is a record and the minute you say out loud. Bits point to them as proof, and "tell me more" brings them up on the call.</p>
     <div class="stack">${cards.join("") || `<div class="ds-empty-state">No stories yet. Add the first one.</div>`}</div></div>`;
 }
 
@@ -195,10 +213,15 @@ const idb = (mode, fn) => new Promise((ok, no) => { const o = indexedDB.open("su
 const fileGet = k => idb("readonly", s => s.get(k)), filePut = (k, v) => idb("readwrite", s => s.put(v, k)), fileDel = k => idb("readwrite", s => s.delete(k));
 const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "";
 const reqFields = (r = {}) => `${sec("Job requisition", "link it, upload it, or paste it")}${field("r-url", "Link", r.url || "", "input", "https://")}
-  <div class="ds-field"><label class="ds-field-label" for="r-file">File <span class="muted" style="font-weight:400">PDF, Word or text${r.file ? `. Now: ${esc(r.file.name)}` : ""}</span></label><input type="file" class="ds-input" id="r-file" accept=".pdf,.doc,.docx,.txt,.md,.rtf,.htm,.html"></div>
+  <div class="ds-field"><span class="ds-field-label">File</span><label class="drop" id="r-drop"><span class="mi">upload_file</span><span><b>Drop the job description here</b> or choose a file. PDF, Word or text.</span><input type="file" class="ds-sr-only" id="r-file" accept=".pdf,.doc,.docx,.txt,.md,.rtf,.htm,.html"></label>
+  <div class="drop-status" id="r-status" role="status">${r.file ? `${esc(r.file.name)}, ${kb(r.file.size)}, stored in this browser` : "No file yet"}</div></div>
   ${field("r-text", "Text", r.text || "", "textarea", "paste the job description; a text file fills this in")}`;
+const kb = n => n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + " KB" : (n / 1e6).toFixed(1) + " MB";
 function wireReq() {  // a text file fills the text box; other files are kept as they are
-  $("#r-file").onchange = async e => { const f = e.target.files[0]; if (!f || $("#r-text").value.trim()) return;
+  const drop = $("#r-drop");
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("is-over"); }; drop.ondragleave = () => drop.classList.remove("is-over");
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("is-over"); if (!e.dataTransfer.files.length) return; $("#r-file").files = e.dataTransfer.files; $("#r-file").dispatchEvent(new Event("change")); };
+  $("#r-file").onchange = async e => { const f = e.target.files[0]; if (f) $("#r-status").textContent = `${f.name}, ${kb(f.size)}, saved when you save`; if (!f || $("#r-text").value.trim()) return;
     if (/\.(txt|md)$/i.test(f.name)) $("#r-text").value = await f.text();
     else if (/\.html?$/i.test(f.name)) $("#r-text").value = new DOMParser().parseFromString(await f.text(), "text/html").body.textContent.replace(/\n\s*\n+/g, "\n\n").trim(); };
 }
@@ -301,21 +324,21 @@ const drill = {
         <div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-mock"><span class="mi">replay</span> Another five</button><button type="button" class="ds-button" id="d-endmock">Back to Drill</button></div></div>`;
     }
     if (this.phase === "ask") stage = `<div class="stage"><button type="button" class="micbtn" id="d-start" aria-label="Answer"><span class="mi fill">mic</span></button>
-        <p class="hint">Press <kbd>Space</kbd>, hear the question, say the bit, stop talking.</p>
-        <div class="actions"><button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek <kbd>P</kbd></button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}${s ? "" : `<button type="button" class="ds-button" id="d-mock"><span class="mi">timer_play</span> Mock five</button>`}<button type="button" class="ds-button is-minimal" id="d-skip">Skip <kbd>Enter</kbd></button></div></div>`;
+        <p class="hint">Hear the question, say the bit, stop talking.</p>
+        <div class="actions"><button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek</button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}${s ? "" : `<button type="button" class="ds-button" id="d-mock"><span class="mi">timer_play</span> Mock five</button>`}<button type="button" class="ds-button is-minimal" id="d-skip">Skip</button></div></div>`;
     else if (this.phase === "asking") stage = `<div class="stage"><button type="button" class="micbtn" id="d-stop" aria-label="Skip the question"><span class="mi fill">hearing</span></button><p class="hint">Asking</p></div>`;
     else if (this.phase === "listening") stage = `<div class="stage"><button type="button" class="micbtn live" id="d-stop" aria-label="Done"><span class="mi fill">stop</span></button>
-        <div class="timer" id="drill-timer">0</div><div class="transcript" id="drill-live">Listening</div><p class="hint"><kbd>Space</kbd> or silence ends it.</p></div>`;
+        <div class="timer" id="drill-timer">0</div><div class="transcript" id="drill-live">Listening</div><p class="hint">A pause ends it.</p></div>`;
     else if (r.empty) stage = `<div class="stage"><div class="row bad"><span class="mi">mic_off</span><div class="body">${micError ? MIC_MSG[micError] || micError : "Nothing heard. Say the bit after the question ends, or check the mic icon in the address bar."}</div></div>
-        <div class="actions"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button><button type="button" class="ds-button is-minimal" id="d-next">Next <kbd>Enter</kbd></button></div></div>`;
+        <div class="actions"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button><button type="button" class="ds-button is-minimal" id="d-next">Next</button></div></div>`;
     else { const anchorsHit = Core.coverage(t, this.text(), S.strict);
       stage = `<div class="verdict"><div class="display">${r.pass ? "Clean." : "Again."}</div><span class="ds-pill ${r.pass ? "is-ready" : "is-going"}">${nClean} of 3 clean</span><span class="ds-pill is-plain">${anchorsHit.filter(x => x.ok).length} of ${anchorsHit.length} anchors</span></div>
         <div class="checks">${r.checks.map(c => `<div class="row ${c.ok ? "ok" : "bad"}"><span class="mi">${c.ok ? "check_circle" : "cancel"}</span><div class="body">${c.label}${c.detail ? ` <span class="muted">${esc(c.detail)}</span>` : ""}</div></div>`).join("")}</div>
         <div class="two"><div><p class="cap">You said</p><div class="said">${esc(this.text())}</div></div>
         <div><p class="cap">${s ? "The story" : "The bit"}</p><div class="anchors">${anchorsHit.map(x => `<span class="ds-pill ${x.ok ? "hit" : "miss"}">${mark(x.a)}</span>`).join("")}</div><div>${mark(t.opener)} ${mark(t.body)}${t.truth ? ` <span class="truth">${esc(t.truth)}</span>` : ""}${t.exit !== "" ? " " + esc(DATA.exit) : ""}</div></div></div>
         ${m ? `<p class="muted" style="margin-top:var(--space-4)">Mock ${m.results.length} of ${m.n}. Next question in a moment. <button type="button" class="ds-button is-minimal is-small" id="d-endmock">Stop the mock</button></p>` :
-        `<div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again <kbd>Space</kbd></button><button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek <kbd>P</kbd></button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}<span class="spacer"></span><button type="button" class="ds-button" id="d-next">Next <kbd>Enter</kbd></button></div>`}`; }
-    return `<div class="ds-card ask"><div class="pill-row"><span class="ds-pill is-plain"><span class="mi" style="color:${CL.find(c => c.id === b.cluster).color}">${CL.find(c => c.id === b.cluster).icon}</span>${esc(clName(b.cluster))}</span><span class="muted">${esc(b.title)}${s ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(s.title)} (${s.sid})` : ""}</span>${m ? `<span class="ds-pill is-info" style="margin-left:auto">Mock ${Math.min(m.results.length + 1, m.n)} of ${m.n}</span>` : ""}</div>
+        `<div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button><button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek</button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}<span class="spacer"></span><button type="button" class="ds-button" id="d-next">Next</button></div>`}`; }
+    return `<div class="ask"><div class="pill-row"><span class="muted">${esc(b.title)}${s ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(s.title)}` : ""}</span>${m ? `<span class="ds-pill is-info" style="margin-left:auto">Mock ${Math.min(m.results.length + 1, m.n)} of ${m.n}</span>` : ""}</div>
         <div class="display">${esc(this.ask)}</div><div class="row" style="margin:0"><span class="mi real">translate</span><div class="body muted">They mean: <b class="real">${esc(t.real)}</b></div></div></div>
       <div class="ds-card">${stage}</div>${dots(b.id)}`;
   },
@@ -418,7 +441,7 @@ function cardHtml(item) {
 let pipWin = null;
 async function floatLive() {
   if (pipWin) { pipWin.close(); return; }
-  if (!window.documentPictureInPicture) { alert("This browser can't float a window. Use Edge or Chrome."); return; }
+  if (!window.documentPictureInPicture) { toast("This browser can't float a window. Use Edge or Chrome.", "critical"); return; }
   pipWin = await documentPictureInPicture.requestWindow({ width: 380, height: 460 });
   for (const s of document.querySelectorAll("style, link[rel=stylesheet]")) { const c = s.cloneNode(true); if (s.href) c.href = s.href; pipWin.document.head.appendChild(c); }
   pipWin.document.documentElement.dataset.theme = document.documentElement.dataset.theme;
@@ -490,7 +513,7 @@ function showSettings(msg, tone = "success") {
     ${num("s-rate", "Speed", S.rate, "1 is normal")}
     ${sec("Time")}<div class="two">${num("s-bit", "Bit limit", S.bitMax, "seconds")}${num("s-story", "Story limit", S.storyMax, "seconds")}</div><div class="two">${num("s-warn", "Live amber at", S.warnAt, "seconds")}${num("s-over", "Live red at", S.overAt, "seconds")}</div>
     ${sec("Grading")}<label class="ds-check"><input type="checkbox" id="s-strict" ${S.strict ? "checked" : ""}> Anchors need the exact phrase <span class="muted">(off: most of its words)</span></label>
-    ${sec("Look")}<div class="ds-segmented"><button type="button" data-theme="light" aria-pressed="${document.documentElement.dataset.theme === "light"}">Light</button><button type="button" data-theme="dark" aria-pressed="${document.documentElement.dataset.theme === "dark"}">Dark</button></div>
+    ${sec("Look")}<div class="ds-segmented">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button type="button" data-theme="${v}" aria-pressed="${(store.get("theme") || "auto") === v}">${l}</button>`).join("")}</div>
     ${sec("Your pack", localStorage.getItem("rh.pack") ? "your bits, stories and interviews, kept in this browser" : "you're on the sample; your first edit makes it yours")}<div class="actions"><button type="button" class="ds-button is-small" id="s-pack"><span class="mi">download</span> Export pack</button>${localStorage.getItem("rh.pack") ? `<span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-sample" style="color:var(--status-critical-text)">Back to the sample</button>` : ""}</div>
     ${sec("Your progress", "pass counts, settings, the interview you're on and your pack, as one file; Import takes this or a pack")}<div class="actions"><button type="button" class="ds-button is-small" id="s-export"><span class="mi">download</span> Export</button><label class="ds-button is-small" for="s-import" tabindex="0" role="button" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="mi">upload</span> Import</label><input type="file" id="s-import" accept="application/json" hidden><span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-wipe" style="color:var(--status-critical-text)">Reset all</button></div>
     </div>`, null, `<button type="button" class="ds-button is-minimal is-small" id="s-keys">Keyboard</button><button type="button" class="ds-button is-minimal is-small" id="s-reset">Defaults</button><span class="spacer"></span><button type="button" class="ds-button is-small" id="bit-cancel">Cancel</button><button type="button" class="ds-button is-small is-primary" id="s-save"><span class="mi">check</span> Save</button>`, true);
@@ -498,15 +521,15 @@ function showSettings(msg, tone = "success") {
   $("#s-export").onclick = () => { const out = {}; for (const k of Object.keys(localStorage)) if (k.startsWith("rh.") && k !== "rh.apikey") out[k] = localStorage.getItem(k); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ subtext: 1, exported: new Date().toISOString(), data: out }, null, 1)], { type: "application/json" })); a.download = "subtext-progress.json"; a.click(); };
   const download = (obj, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: "application/json" })); a.download = name; a.click(); };
   $("#s-pack").onclick = () => download(PACK, "subtext-pack.json");
-  if ($("#s-sample")) $("#s-sample").onclick = () => { if (!confirm("Go back to the sample pack? Your own bits, stories and interviews are deleted from this browser. Export the pack first to keep it.")) return; localStorage.removeItem("rh.pack"); store.set("posting", null); location.reload(); };
+  if ($("#s-sample")) $("#s-sample").onclick = async () => { if (!await ask("Go back to the sample pack?", "Your own bits, stories and interviews are deleted from this browser. Export the pack first to keep it.", "Delete my pack", true)) return; localStorage.removeItem("rh.pack"); store.set("posting", null); location.reload(); };
   $("#s-import").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text());
     if (j.subtextPack) { const r = Core.merge(j); if (r.error) return showSettings("That pack breaks a rule: " + r.error, "critical"); localStorage.setItem("rh.pack", JSON.stringify(j)); store.set("posting", null); return location.reload(); }
     if (!j.subtext || !j.data) throw 0; for (const [k, v] of Object.entries(j.data)) if (k.startsWith("rh.")) localStorage.setItem(k, v); location.reload(); } catch (x) { showSettings("That file isn't a Subtext export or pack.", "critical"); } };
-  $("#s-wipe").onclick = () => { if (!confirm("Reset all progress, settings and your own pack in this browser? Export first to keep them.")) return; for (const k of Object.keys(localStorage)) if (k.startsWith("rh.")) localStorage.removeItem(k); location.reload(); };
+  $("#s-wipe").onclick = async () => { if (!await ask("Reset everything?", "Progress, settings and your own pack are deleted from this browser. Export first to keep them.", "Reset all", true)) return; for (const k of Object.keys(localStorage)) if (k.startsWith("rh.")) localStorage.removeItem(k); location.reload(); };
   $("#s-save").onclick = () => { Object.assign(S, { voice: $("#s-voice").value, rate: +$("#s-rate").value || 1, bitMax: +$("#s-bit").value || 45, storyMax: +$("#s-story").value || 75, warnAt: +$("#s-warn").value || 40, overAt: +$("#s-over").value || 60, strict: $("#s-strict").checked }); store.set("settings", S); closeBit(); toast("Settings saved"); };
   $("#s-reset").onclick = () => { Object.assign(S, DEFAULTS); store.set("settings", S); showSettings("Back to the defaults"); };
   $("#s-keys").onclick = showKeys;
-  dlg.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { document.documentElement.dataset.theme = b.dataset.theme; store.set("theme", b.dataset.theme); showSettings(); });
+  dlg.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { store.set("theme", b.dataset.theme); applyTheme(); showSettings(); });
 }
 
 // ---------- shell ----------
@@ -524,7 +547,7 @@ function render() {
   if (tab !== "Live" && live.on) live.stop();
   if (tab !== "Drill") drill.stop();
   const v = $("#view"); v.innerHTML = { Drill: drillView, Map: mapView, Live: liveView, Stories: storiesView }[tab](); v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter");
-  $("#nav").innerHTML = TABS.map((t, i) => `<button type="button" class="ds-nav-item" ${t.id === tab ? 'aria-current="page"' : ""} data-tab="${t.id}"><span class="mi${t.id === tab ? " fill" : ""}">${t.icon}</span><span class="ds-nav-label">${t.id}</span><kbd>${i + 1}</kbd></button>`).join("");
+  $("#nav").innerHTML = TABS.map((t, i) => `<button type="button" class="ds-nav-item" ${t.id === tab ? 'aria-current="page"' : ""} data-tab="${t.id}"><span class="mi${t.id === tab ? " fill" : ""}">${t.icon}</span><span class="ds-nav-label">${t.id}</span></button>`).join("");
   shell.classList.remove("is-drawer-open"); $("#main").scrollTop = 0; header();
 }
 $("#nav").onclick = e => { const b = e.target.closest("button"); if (!b) return; tab = b.dataset.tab; render(); };
@@ -653,13 +676,13 @@ $("#bit-body").onclick = async e => {
   if (b.dataset.switch) { store.set("posting", b.dataset.switch); location.reload(); }
   else if (b.dataset.req) showReq();
   else if (b.dataset.reset) { resetProgress(b.dataset.reset); header(); showManage({ ok: true, msg: "Progress reset" }); if (b.dataset.reset === POST.id && tab !== "Live") render(); }
-  else if (b.dataset.remove) { const id = b.dataset.remove; if (!confirm(`Remove ${PACK.postings[id].name}? This can't be undone. Export from Settings first to keep a copy.`)) return;
+  else if (b.dataset.remove) { const id = b.dataset.remove; if (!await ask(`Remove ${PACK.postings[id].name}?`, "This can't be undone. Export from Settings first to keep a copy.", "Remove", true)) return;
     if (commit(p => { delete p.postings[id]; }, b, "Removed")) { fileDel("req." + id).catch(() => {}); resetProgress(id); if (POST.id === id) store.set("posting", null); } }
 };
 $("#manage").onclick = () => showManage();
 $("#voice").onclick = () => { store.set("mute", !store.get("mute")); header(); };
 $("#settings").onclick = () => showSettings();
-$("#posting").innerHTML = DATA.postings.map(p => `<option value="${p.id}" ${p.id === POST.id ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+$("#posting").innerHTML = DATA.postings.map(p => `<option value="${p.id}" ${p.id === POST.id ? "selected" : ""} title="${esc(p.name)}">${esc(p.company || p.name)}</option>`).join("");
 $("#posting").onchange = e => { store.set("posting", e.target.value); location.reload(); };
 if (window.speechSynthesis) speechSynthesis.getVoices();
 $("#rail-collapse").onclick = () => { side.classList.add("is-collapsed"); store.set("rail", 1); };
@@ -668,7 +691,9 @@ $("#nav-open").onclick = () => shell.classList.add("is-drawer-open");
 $("#scrim").onclick = () => shell.classList.remove("is-drawer-open");
 const narrow = matchMedia("(max-width: 760px)"); const fit = () => shell.classList.toggle("is-narrow", narrow.matches); narrow.addEventListener("change", fit); fit();
 if (store.get("rail")) side.classList.add("is-collapsed");
-document.documentElement.dataset.theme = store.get("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+const darkMQ = matchMedia("(prefers-color-scheme: dark)");
+const applyTheme = () => { const t = store.get("theme") || "auto"; document.documentElement.dataset.theme = t === "auto" ? (darkMQ.matches ? "dark" : "light") : t; };
+darkMQ.addEventListener("change", applyTheme); applyTheme();
 render();
 // First run: three lines on what this is, then straight into a drill.
 function welcome() {
@@ -677,5 +702,5 @@ function welcome() {
     `<button type="button" class="ds-button is-small" id="w-how">How it works</button><span class="spacer"></span><button type="button" class="ds-button is-small is-primary" id="w-go"><span class="mi">mic</span> Start drilling</button>`);
 }
 if (!store.get("seen")) welcome();
-if (window.PACK_NOTE) toast(window.PACK_NOTE, "critical");
+if (window.PACK_NOTE) { $("#note").innerHTML = `<div class="page"><div class="ds-card banner"><div class="row bad"><span class="mi">error</span><div class="body">${esc(window.PACK_NOTE)}</div><button type="button" class="ds-button is-icon is-small" aria-label="Dismiss"><span class="mi">close</span></button></div></div></div>`; $("#note button").onclick = () => { $("#note").innerHTML = ""; }; }
 const boot = $("#boot"); if (boot) { boot.classList.add("done"); setTimeout(() => boot.remove(), 500); }

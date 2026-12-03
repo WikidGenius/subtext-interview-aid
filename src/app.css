@@ -25,8 +25,6 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .ds-input{min-height:38px}
 .foot-tools .ds-nav-item{min-height:38px;font-size:var(--type-size-dense)}
 .ds-sidebar.is-collapsed :is(.foot-posting,.foot-progress){opacity:0;height:0;padding:0;overflow:hidden}
-.ds-nav-item kbd{margin-left:auto;opacity:.7}
-.ds-sidebar.is-collapsed .ds-nav-item kbd{display:none}
 .ds-nav-trigger{display:none}
 .ds-app-shell.is-narrow .ds-nav-trigger{display:grid}
 .page{max-width:900px;margin:0 auto}
@@ -66,9 +64,9 @@ b.num{font-weight:700;color:var(--accent-text)}
 /* Drill */
 .ask .display{max-width:30ch}
 .stage{display:grid;justify-items:center;text-align:center;gap:var(--space-4);padding:var(--space-8) var(--space-6)}
-.micbtn{width:88px;height:88px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;color:#fff;background:var(--accent-strong);box-shadow:0 10px 28px color-mix(in srgb,var(--accent) 35%,transparent);transition:transform var(--motion-move),box-shadow var(--motion-tint),background var(--motion-tint)}
+.micbtn{width:88px;height:88px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;color:#fff;background:var(--accent-strong);box-shadow:var(--shadow-medium);transition:transform var(--motion-move),box-shadow var(--motion-tint),background var(--motion-tint)}
 .micbtn .mi{font-size:36px}
-.micbtn:hover{transform:translateY(-2px);box-shadow:0 14px 32px color-mix(in srgb,var(--accent) 45%,transparent)}
+.micbtn:hover{transform:translateY(-2px);box-shadow:var(--shadow-high)}
 .micbtn.live{background:var(--status-critical-text);animation:pulse 1.6s ease-out infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--status-critical) 45%,transparent)}100%{box-shadow:0 0 0 22px transparent}}
 .stage .hint{color:var(--muted);margin:0}
@@ -242,3 +240,18 @@ h4.sec .muted{font-weight:400}
 .storycard header h3{margin:0;font-size:var(--type-size-heading);font-weight:600;flex:1}
 .storycard .script{margin-bottom:var(--space-2)}
 .reqtext{white-space:pre-wrap;max-height:50vh;overflow:auto;font-size:var(--type-size-dense)}
+/* UI pass against DSR: one surface in Drill, the upload drop target, field errors, the danger action */
+.ask{display:grid;gap:var(--space-2);padding:var(--space-2) var(--space-1) var(--space-4)}
+.storycard .result{margin:0 0 var(--space-2)}
+details.say{margin-bottom:var(--space-2)}
+details.say summary{cursor:pointer;color:var(--accent-text);font-weight:var(--type-weight-semibold);font-size:var(--type-size-dense)}
+details.say .script{margin-top:var(--space-2)}
+.drop{display:flex;gap:var(--space-3);align-items:center;padding:var(--space-4);border:1px dashed var(--border-strong);border-radius:var(--radius-control);cursor:pointer;transition:background var(--motion-tint, 160ms)}
+.drop .mi{font-size:24px;color:var(--accent-text)}
+.drop:hover,.drop.is-over{background:var(--surface-tinted)}
+.drop:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.drop-status{margin-top:6px;font-size:var(--type-size-caption);color:var(--muted)}
+.field-err{margin-top:6px;font-size:var(--type-size-caption);color:var(--status-critical-text)}
+[aria-invalid="true"]{border-color:var(--status-critical-text)}
+.ds-button.is-danger{background:var(--status-critical-text);border-color:transparent;color:#fff}
+#ask-body{white-space:pre-wrap;max-height:50vh;overflow:auto;margin:0}
