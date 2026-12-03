@@ -41,9 +41,16 @@ Then open http://localhost:8000. Tests (Node 18 or later): `node tests/core.test
 
 It's a static site. Push to GitHub, then import the repo into Vercel with the defaults (framework: Other, no build command, output directory: the root). No environment variables are needed. See `.env.example`.
 
-## The optional model draft
+## Optional AI
 
-New interview can ask a model to draft the bits for a job from the requisition text, your resume and your stories. The user brings their own Anthropic or OpenAI key. The key is kept only in that browser, and the browser calls the provider directly when the user presses Draft. Nothing is sent before that. No key ever ships in this repo or on the server.
+The app works fully without AI. Turn it on in Settings, AI, by signing in with OpenRouter (one click, no key to copy) or by pasting your own Anthropic, OpenAI or OpenRouter key. With it on:
+
+- New interview drafts the bits for a job from the requisition, your resume and your stories.
+- A story can be drafted from rough notes.
+- After a graded answer, Coach gives one note and the follow-up they might ask, which you can answer.
+- After a mock, a short read on where your answers are headed.
+
+AI never runs in Live. The first time each feature is used, the app shows the exact text it will send and asks first. The key stays only in that browser's localStorage, and the browser calls the provider directly. Anything that can read this site's storage can read the key, so set a spend limit on the provider's site. Export never includes the key. No key ever ships in this repo or on the server.
 
 ## Layout
 

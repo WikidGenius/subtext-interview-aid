@@ -111,12 +111,73 @@ $("#bit-body").addEventListener("click", e => {
   const ed = e.target.closest("[data-edit]"); if (ed) { if (ed.dataset.edit === "story") editStory(ed.dataset.id); else if (ed.dataset.edit === "bit") editBit(ed.dataset.id); else if (ed.dataset.edit === "posting") editPosting(); }
 });
 
+
+// ---------- AI, optional: one connection the user brings, used by four buttons (Coach me, Draft the story, How did that go, Draft the interview).
+// Nothing is sent until a button is pressed, the first press of each shows exactly what goes, and AI never runs in Live. ----------
+const PROVIDER = { openrouter: "OpenRouter", anthropic: "Anthropic", openai: "OpenAI" };
+const AI_MODEL = { openrouter: "openrouter/auto", anthropic: "claude-sonnet-5-5", openai: "gpt-5" };
+(() => { const k = store.get("apikey"); if (k && !store.get("ai")) store.set("ai", { provider: store.get("provider") || "anthropic", key: k }); localStorage.removeItem("rh.apikey"); localStorage.removeItem("rh.provider"); })();
+const ai = () => { const a = store.get("ai"); return a && a.key && PROVIDER[a.provider] ? a : null; };
+async function aiText(prompt) {
+  const a = ai(), model = a.model || AI_MODEL[a.provider];
+  const post = (url, headers, body) => fetch(url, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, headers), body: JSON.stringify(body) });
+  let r;
+  try {
+    r = a.provider === "anthropic"
+      ? await post("https://api.anthropic.com/v1/messages", { "x-api-key": a.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, { model, max_tokens: 4000, messages: [{ role: "user", content: prompt }] })
+      : await post(a.provider === "openai" ? "https://api.openai.com/v1/chat/completions" : "https://openrouter.ai/api/v1/chat/completions", { Authorization: "Bearer " + a.key }, { model, messages: [{ role: "user", content: prompt }] });
+  } catch (e) { throw new Error(`Couldn't reach ${PROVIDER[a.provider]}. Check the connection and try again.`); }
+  const j = await r.json().catch(() => ({})), err = j.error && (j.error.message || (typeof j.error === "string" ? j.error : ""));
+  if (!r.ok) throw new Error(`${PROVIDER[a.provider]} refused the request (${r.status}). ${err || ""}`.trim());
+  return a.provider === "anthropic" ? (j.content || []).map(c => c.text || "").join("") : (((j.choices || [])[0] || {}).message || {}).content || "";
+}
+async function aiJSON(prompt) { const m = (await aiText(prompt)).match(/\{[\s\S]*\}/); try { return JSON.parse(m[0]); } catch (e) { throw new Error("The model's answer wasn't usable. Try again."); } }
+// The first press of each button shows the exact text that goes out. After that, the line under the button says what's sent.
+async function aiOK(feature, prompt) {
+  if (store.get("aiok." + feature)) return true;
+  const ok = await ask(`Send this to ${PROVIDER[ai().provider]}?`, `It goes from this browser under your account. You'll see this once for this button.\n\n${prompt}`, "Send");
+  if (ok) store.set("aiok." + feature, 1); return ok;
+}
+const aiBtn = (id, label, sends) => ai() ? `<button type="button" class="ds-button" id="${id}" title="Sends ${sends} to ${PROVIDER[ai().provider]}"><span class="mi">auto_awesome</span> ${label}</button>` : "";
+const STYLE = "Plain words, contractions, no em dashes, no semicolons.";
+const coachPrompt = (q, t, said) => `You are an interview coach. The candidate practiced one spoken answer.
+Question asked: ${q}
+What the interviewer really wants to know: ${t.real}
+${t.opener ? `The answer they prepared: ${Core.plain(t.opener + " " + (t.body || ""))}\n` : ""}What they actually said (speech to text, may have errors): ${said}
+Return ONLY JSON: {"note": "two short sentences on the substance: what landed, and the single most important thing to fix. Ignore filler words and transcription errors.", "followup": "the one probing follow-up a sharp interviewer would ask next, based on what they actually said, under 20 words"}
+${STYLE}`;
+const storyPrompt = notes => `Turn these notes about one work accomplishment into a job story for interview practice. Use only facts and numbers that are in the notes. Never invent any.
+Return ONLY JSON: {"title": "a few words", "Situation": "what was going on", "Action": "what the candidate did, first person", "Result": "what changed, with the numbers", "Follow-up": "what got pushed back on or came next, or empty", "Lesson": "one line", "say": "the story as the candidate would say it out loud in under a minute, first person, opening with the result and its number, with two or three key phrases wrapped in *asterisks*"}
+Every number in "say" must also appear in Situation, Action or Result. ${STYLE}
+NOTES:
+${notes.slice(0, 6000)}`;
+const mockPrompt = results => `You are an interview coach reviewing a five-question practice run (speech to text, may have errors).
+${results.map((x, i) => `${i + 1}. Question: ${x.ask}\nWhat they mean: ${x.bit.real}\nSaid: ${x.text || "(nothing heard)"}\nChecks missed: ${x.r.empty ? "nothing heard" : x.r.checks.filter(c => !c.ok).map(c => c.label).join(", ") || "none"}`).join("\n\n")}
+Return ONLY JSON: {"read": "two or three sentences on the pattern across the answers: where an interview that went like this would be headed", "weakest": "which answer was weakest and why, one sentence", "next": "the one thing to drill next, one sentence"}
+${STYLE}`;
+const aiBlock = (o, render) => !o ? "" : o === "loading" ? `<div class="coach"><p class="muted" role="status">Thinking</p></div>` : o.error ? `<div class="coach"><div class="row bad"><span class="mi">error</span><div class="body">${esc(o.error)}</div></div></div>` : `<div class="coach">${render(o)}</div>`;
+
+// Sign in with OpenRouter (PKCE): it sends the user back here with a code, which this page swaps for a key. No server involved.
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function openRouterSignIn() {
+  const v = b64url(crypto.getRandomValues(new Uint8Array(32))); sessionStorage.setItem("rh.or", v);
+  const ch = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)));
+  location.href = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(location.origin + location.pathname)}&code_challenge=${ch}&code_challenge_method=S256&key_label=Subtext`;
+}
+async function openRouterReturn() {
+  const code = new URLSearchParams(location.search).get("code"), v = sessionStorage.getItem("rh.or"); if (!code || !v) return;
+  history.replaceState(null, "", location.pathname); sessionStorage.removeItem("rh.or");
+  try { const r = await fetch("https://openrouter.ai/api/v1/auth/keys", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, code_verifier: v, code_challenge_method: "S256" }) });
+    const j = await r.json(); if (!r.ok || !j.key) throw 0; store.set("ai", { provider: "openrouter", key: j.key }); toast("Connected to OpenRouter"); }
+  catch (e) { toast("OpenRouter sign-in didn't finish. Try again from Settings.", "critical"); }
+}
+
 // ---------- Editor: bits, stories, interviews. Each save changes a copy of the pack, checks it against the content rules (Core.merge), keeps it in this browser, and reloads. ----------
 const field = (id, label, value, kind = "input", hint = "") => `<div class="ds-field"><label class="ds-field-label" for="${id}">${label}${hint ? ` <span class="muted" style="font-weight:400">${hint}</span>` : ""}</label>${kind === "textarea" ? `<textarea class="ds-input" id="${id}" rows="3">${esc(value)}</textarea>` : `<input class="ds-input" id="${id}" value="${esc(value).replace(/"/g, "&quot;")}">`}</div>`;
 const lines = v => v.split("\n").map(x => x.trim()).filter(Boolean), commas = v => v.split(",").map(x => x.trim()).filter(Boolean);
 const ERR_FIELD = [[/opener of/, "e-opener", "e-why1"], [/isn't in its record/, "e-say"], [/three questions/, "e-qs"], [/names story/, "e-proof"], [/true line/, "e-truth"], [/rapport/, "e-rap"],
   [/needs a title/, "e-title"], [/needs a question/, "e-asks"], [/link needs/, "r-url"], [/20 MB|store the file/, "r-file"], [/Company name|already in your interviews/, "m-company"], [/needs an id|already exists/, "e-id"], [/the Result, or/, "e-Result"],
-  [/API key/, "b-key"], [/job description text/, "r-text"]];
+  [/job description text/, "r-text"], [/notes to draft/, "e-notes"]];
 // The footer says it; the field it concerns is marked and focused, so the fix is where the eye lands.
 function edMsg(text, cls = "bad") {
   const m = $("#ed-msg"); if (m) { m.textContent = text; m.className = cls; }
@@ -178,7 +239,7 @@ function editStory(sid) {
   const s = sid ? PACK.stories[sid] : { title: "", say: "" };
   const links = drillable.filter(b => !sid || !b.proof.includes(sid));
   openDlg(sid ? s.title : "New story", "A job story: what was going on, what you did, what changed. Every number you say out loud has to be in the record.",
-    `<div class="form">${field("e-title", "Title", s.title, "input", "a few words you'll recognize")}
+    `<div class="form">${ai() ? `${sec("Draft from notes", "optional")}${field("e-notes", "Notes", "", "textarea", "a resume bullet, or what happened, with the numbers")}<div class="actions">${aiBtn("e-draft", "Draft the story", "your notes")}</div>${sec("The story")}` : ""}${field("e-title", "Title", s.title, "input", "a few words you'll recognize")}
     ${sec("The record")}${REC_FIELDS.map(([k, hint]) => field("e-" + k, k, s[k] || "", "textarea", hint)).join("")}
     ${sec("Say it in a minute", "*asterisks* mark anchors; blank uses the Result")}${field("e-say", "", s.say || "", "textarea")}
     ${links.length ? `<div class="ds-field"><label class="ds-field-label" for="e-link">Proof for <span class="muted" style="font-weight:400">the bit this story backs up; Go deeper drills it</span></label><select class="ds-select" id="e-link"><option value="">not yet</option>${links.map(b => `<option value="${b.id}">${esc(b.title)}</option>`).join("")}</select></div>` : ""}</div>`,
@@ -193,6 +254,14 @@ function editStory(sid) {
     (p.stories = p.stories || {})[id] = rec;
     const l = $("#e-link") && $("#e-link").value; if (l) linkStory(p, l, id);
   }, e.currentTarget);
+  if ($("#e-draft")) $("#e-draft").onclick = async e => {
+    const btn = e.currentTarget, notes = $("#e-notes").value.trim(); if (!notes) return edMsg("Write a few notes to draft from.");
+    const prompt = storyPrompt(notes); if (!await aiOK("story", prompt)) return;
+    btn.disabled = true; edMsg("Drafting", "muted");
+    try { const d = await aiJSON(prompt); for (const k of ["title", ...REC_FIELDS.map(x => x[0]), "say"]) if (typeof d[k] === "string" && document.getElementById("e-" + k)) document.getElementById("e-" + k).value = d[k];
+      edMsg("Drafted. Read it, fix anything that isn't true, then save.", "muted"); } catch (x) { edMsg(x.message); }
+    btn.disabled = false;
+  };
   if (sid) $("#e-del").onclick = async e => { const btn = e.currentTarget; if (!await ask(`Delete "${s.title}"?`, "It comes off every bit it backs up. This can't be undone.", "Delete", true)) return;
     commit(p => { delete p.stories[sid]; for (const b of allBits(p)) if (b.proof) b.proof = b.proof.filter(x => x !== sid); }, btn, "Deleted"); };
 }
@@ -267,9 +336,9 @@ const dots = cur => {
 
 // ---------- Drill: one bit at a time, spoken, graded. Misses come back sooner. ----------
 const drill = {
-  bit: null, ask: "", rec: null, phase: "ask", t0: 0, finals: [], interim: "", timer: null, last: null, result: null, mock: null, wait: null, story: null,
+  bit: null, ask: "", rec: null, phase: "ask", t0: 0, finals: [], interim: "", timer: null, last: null, result: null, mock: null, wait: null, story: null, coach: null,
   // Go deeper: the story behind the current bit, as its own pass. Cycles through the bit's proof IDs.
-  deeper(sid) { this.stop(); clearTimeout(this.wait); const b = this.bit; const ids = b.proof.filter(x => STORY[x]); if (!ids.length) return; const i = sid ? ids.indexOf(sid) : (this.story ? (ids.indexOf(this.story.sid) + 1) % ids.length : 0); this.story = storyOf(ids[Math.max(i, 0)]); this.ask = this.story.asks[0]; this.phase = "ask"; this.finals = []; this.interim = ""; this.result = null; this.t0 = 0; },
+  deeper(sid) { this.stop(); clearTimeout(this.wait); const b = this.bit; const ids = b.proof.filter(x => STORY[x]); if (!ids.length) return; const i = sid ? ids.indexOf(sid) : (this.story ? (ids.indexOf(this.story.sid) + 1) % ids.length : 0); this.story = storyOf(ids[Math.max(i, 0)]); this.ask = this.story.asks[0]; this.coach = null; this.phase = "ask"; this.finals = []; this.interim = ""; this.result = null; this.t0 = 0; },
   target() { return this.story || this.bit; },
   pick(id) {
     if (id) return bitById[id];
@@ -277,7 +346,7 @@ const drill = {
     const w = pool.map(b => 1 + 3 * (3 - Math.min(clean(b.id), 3))), tot = w.reduce((a, b) => a + b, 0);
     let r = Math.random() * tot; for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i]; } return pool[pool.length - 1];
   },
-  next(id) { this.stop(); clearTimeout(this.wait); this.story = null; this.last = this.bit; this.bit = this.pick(id); this.ask = this.bit.asks[Math.floor(Math.random() * this.bit.asks.length)]; this.phase = "ask"; this.finals = []; this.interim = ""; this.result = null; this.t0 = 0; },
+  next(id) { this.stop(); clearTimeout(this.wait); this.story = null; this.coach = null; this.last = this.bit; this.bit = this.pick(id); this.ask = this.bit.asks[Math.floor(Math.random() * this.bit.asks.length)]; this.phase = "ask"; this.finals = []; this.interim = ""; this.result = null; this.t0 = 0; },
   start() {
     if (!SR || this.phase === "listening" || this.phase === "asking") return;
     this.phase = "asking"; this.paint(); say(this.ask, () => { if (this.phase === "asking") this.listen(); });
@@ -297,12 +366,26 @@ const drill = {
     this.phase = "graded"; clearInterval(this.timer); this.timer = null;
     const text = this.text(), secs = this.seconds(), t = this.target();
     this.result = text ? grade(t, text, secs) : { checks: [], pass: false, hits: [], empty: true };
-    if (!this.result.empty) { if (this.story) store.set(pk("story." + this.story.sid), this.result.pass ? storyClean(this.story.sid) + 1 : 0); else store.set(pk("clean." + this.bit.id), this.result.pass ? clean(this.bit.id) + 1 : 0); }
+    this.coach = null;
+    if (!this.result.empty) { if (this.story && !this.story.sid) {} else if (this.story) store.set(pk("story." + this.story.sid), this.result.pass ? storyClean(this.story.sid) + 1 : 0); else store.set(pk("clean." + this.bit.id), this.result.pass ? clean(this.bit.id) + 1 : 0); }
     header(); this.paint();
     if (this.mock) {  // Mock: five in a row, no Peek, the next one asks itself after a short look at the verdict.
-      this.mock.results.push({ bit: this.bit, r: this.result, text });
+      this.mock.results.push({ bit: this.bit, ask: this.ask, r: this.result, text });
       this.wait = setTimeout(() => { if (this.mock.results.length >= this.mock.n) { this.phase = "mocksum"; this.paint(); } else { this.next(); this.start(); } }, this.result.pass ? 2500 : 4500);
     }
+  },
+  async coachMe() {
+    const prompt = coachPrompt(this.ask, this.target(), this.text()); if (!await aiOK("coach", prompt)) return;
+    this.coach = "loading"; this.paint();
+    try { this.coach = await aiJSON(prompt); } catch (e) { this.coach = { error: e.message }; } this.paint();
+  },
+  // The follow-up is answered like a story: same checks, no pass count of its own.
+  followUp() { const q = this.coach.followup; this.stop(); this.story = { id: "followup", sid: "", title: "Follow-up", opener: "", body: "", exit: DATA.exit, max: S.storyMax, proof: [], asks: [q], real: "What a sharp interviewer asks next" };
+    this.ask = q; this.coach = null; this.phase = "ask"; this.finals = []; this.interim = ""; this.result = null; this.t0 = 0; this.start(); },
+  async mockRead() {
+    const m = this.mock, prompt = mockPrompt(m.results); if (!await aiOK("mock", prompt)) return;
+    m.read = "loading"; this.paint();
+    try { m.read = await aiJSON(prompt); } catch (e) { m.read = { error: e.message }; } this.paint();
   },
   startMock(n) { this.mock = { n, results: [] }; this.next(); this.start(); },
   endMock() { clearTimeout(this.wait); this.stop(); this.mock = null; this.phase = "ask"; this.result = null; this.paint(); },
@@ -321,7 +404,8 @@ const drill = {
       const ok = m.results.filter(x => x.r.pass).length;
       return `<div class="ds-card"><div class="verdict"><div class="display">Mock: ${ok} of ${m.n} clean.</div></div>
         ${m.results.map(x => `<div class="row ${x.r.pass ? "ok" : "bad"}"><span class="mi">${x.r.pass ? "check_circle" : "cancel"}</span><div class="body">${esc(x.bit.title)}${x.r.pass ? "" : ` <span class="muted">${x.r.empty ? "nothing heard" : esc(x.r.checks.filter(c => !c.ok).map(c => c.label.toLowerCase()).join(", "))}</span>`}</div></div>`).join("")}
-        <div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-mock"><span class="mi">replay</span> Another five</button><button type="button" class="ds-button" id="d-endmock">Back to Drill</button></div></div>`;
+        ${aiBlock(m.read, o => `<p class="cap">Where this is headed</p><p>${esc(o.read || "")}</p>${o.weakest ? `<p class="cap">Weakest</p><p>${esc(o.weakest)}</p>` : ""}${o.next ? `<p class="cap">Drill next</p><p>${esc(o.next)}</p>` : ""}`)}
+        <div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-mock"><span class="mi">replay</span> Another five</button>${m.read ? "" : aiBtn("d-mockread", "How did that go?", "the five questions and what you said")}<button type="button" class="ds-button" id="d-endmock">Back to Drill</button></div></div>`;
     }
     if (this.phase === "ask") stage = `<div class="stage"><button type="button" class="micbtn" id="d-start" aria-label="Answer"><span class="mi fill">mic</span></button>
         <p class="hint">Hear the question, say the bit, stop talking.</p>
@@ -332,12 +416,13 @@ const drill = {
     else if (r.empty) stage = `<div class="stage"><div class="row bad"><span class="mi">mic_off</span><div class="body">${micError ? MIC_MSG[micError] || micError : "Nothing heard. Say the bit after the question ends, or check the mic icon in the address bar."}</div></div>
         <div class="actions"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button><button type="button" class="ds-button is-minimal" id="d-next">Next</button></div></div>`;
     else { const anchorsHit = Core.coverage(t, this.text(), S.strict);
-      stage = `<div class="verdict"><div class="display">${r.pass ? "Clean." : "Again."}</div><span class="ds-pill ${r.pass ? "is-ready" : "is-going"}">${nClean} of 3 clean</span><span class="ds-pill is-plain">${anchorsHit.filter(x => x.ok).length} of ${anchorsHit.length} anchors</span></div>
+      stage = `<div class="verdict"><div class="display">${r.pass ? "Clean." : "Again."}</div>${s && !s.sid ? "" : `<span class="ds-pill ${r.pass ? "is-ready" : "is-going"}">${nClean} of 3 clean</span>`}${anchorsHit.length ? `<span class="ds-pill is-plain">${anchorsHit.filter(x => x.ok).length} of ${anchorsHit.length} anchors</span>` : ""}</div>
         <div class="checks">${r.checks.map(c => `<div class="row ${c.ok ? "ok" : "bad"}"><span class="mi">${c.ok ? "check_circle" : "cancel"}</span><div class="body">${c.label}${c.detail ? ` <span class="muted">${esc(c.detail)}</span>` : ""}</div></div>`).join("")}</div>
         <div class="two"><div><p class="cap">You said</p><div class="said">${esc(this.text())}</div></div>
-        <div><p class="cap">${s ? "The story" : "The bit"}</p><div class="anchors">${anchorsHit.map(x => `<span class="ds-pill ${x.ok ? "hit" : "miss"}">${mark(x.a)}</span>`).join("")}</div><div>${mark(t.opener)} ${mark(t.body)}${t.truth ? ` <span class="truth">${esc(t.truth)}</span>` : ""}${t.exit !== "" ? " " + esc(DATA.exit) : ""}</div></div></div>
+        <div><p class="cap">${s ? (s.sid ? "The story" : "The question") : "The bit"}</p><div class="anchors">${anchorsHit.map(x => `<span class="ds-pill ${x.ok ? "hit" : "miss"}">${mark(x.a)}</span>`).join("")}</div><div>${mark(t.opener)} ${mark(t.body)}${t.truth ? ` <span class="truth">${esc(t.truth)}</span>` : ""}${t.exit !== "" ? " " + esc(DATA.exit) : ""}</div></div></div>
         ${m ? `<p class="muted" style="margin-top:var(--space-4)">Mock ${m.results.length} of ${m.n}. Next question in a moment. <button type="button" class="ds-button is-minimal is-small" id="d-endmock">Stop the mock</button></p>` :
-        `<div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button><button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek</button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}<span class="spacer"></span><button type="button" class="ds-button" id="d-next">Next</button></div>`}`; }
+        `${aiBlock(this.coach, o => `<p class="cap">Coach</p><p>${esc(o.note || "")}</p>${o.followup ? `<p class="cap">They might ask next</p><div class="followq">${esc(o.followup)}</div><div class="actions"><button type="button" class="ds-button is-primary" id="d-follow"><span class="mi">mic</span> Answer it</button></div>` : ""}`)}
+        <div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button>${this.coach ? "" : aiBtn("d-coach", "Coach me", "the question, the bit and what you said")}<button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek</button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}<span class="spacer"></span><button type="button" class="ds-button" id="d-next">Next</button></div>`}`; }
     return `<div class="ask"><div class="pill-row"><span class="muted">${esc(b.title)}${s ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(s.title)}` : ""}</span>${m ? `<span class="ds-pill is-info" style="margin-left:auto">Mock ${Math.min(m.results.length + 1, m.n)} of ${m.n}</span>` : ""}</div>
         <div class="display">${esc(this.ask)}</div><div class="row" style="margin:0"><span class="mi real">translate</span><div class="body muted">They mean: <b class="real">${esc(t.real)}</b></div></div></div>
       <div class="ds-card">${stage}</div>${dots(b.id)}`;
@@ -504,6 +589,14 @@ const showHow = () => openDlg("How this works", "Subtext", `<div class="how">${D
 // ---------- Settings and keyboard help ----------
 const KEYS = [["1 2 3 4", "Drill, Map, Live, Stories"], ["Space", "Drill: answer, end, or go again"], ["Enter", "Drill: next bit"], ["P", "Drill: peek"], ["Esc", "Stop a mock, close a dialog"], ["?", "This list"]];
 const showKeys = () => openDlg("Keyboard", "Subtext", `<div class="keys">${KEYS.map(([k, w]) => `<div class="row" style="align-items:center"><kbd>${k}</kbd><div class="body">${w}</div></div>`).join("")}</div>`, null);
+function aiSettings() {
+  const a = ai(), sel = `<select class="ds-select" id="s-prov">${Object.entries(PROVIDER).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>`;
+  return `${a ? `<div class="row" style="align-items:center"><span class="mi" style="color:var(--status-success-text)">check_circle</span><div class="body">Connected to ${PROVIDER[a.provider]}.</div><button type="button" class="ds-button is-small is-minimal" id="s-ai-off">Disconnect</button></div>`
+    : `<div class="actions"><button type="button" class="ds-button is-small is-primary" id="s-or"><span class="mi">login</span> Sign in with OpenRouter</button></div>
+    <div class="two"><div class="ds-field"><label class="ds-field-label" for="s-prov">Or use a key from</label>${sel}</div>${field("s-key", "API key", "")}</div>`}
+    ${field("s-model", "Model", a && a.model || "", "input", `optional; blank uses ${a ? AI_MODEL[a.provider] : "each provider's default"}`)}
+    <p class="muted small" style="margin:0">Used by Coach me, Draft the story, How did that go and new-interview drafts. Keys stay in this browser, so cap your key's spend on the provider's site. AI never runs in Live.</p>`;
+}
 function showSettings(msg, tone = "success") {
   const voices = window.speechSynthesis ? speechSynthesis.getVoices().filter(v => /^en/.test(v.lang)) : [];
   const opt = (v, cur) => `<option value="${esc(v.name)}" ${v.name === cur ? "selected" : ""}>${esc(v.name.replace(/^Microsoft /, ""))}${/Natural|Online/.test(v.name) ? " (neural)" : ""}</option>`;
@@ -514,11 +607,12 @@ function showSettings(msg, tone = "success") {
     ${sec("Time")}<div class="two">${num("s-bit", "Bit limit", S.bitMax, "seconds")}${num("s-story", "Story limit", S.storyMax, "seconds")}</div><div class="two">${num("s-warn", "Live amber at", S.warnAt, "seconds")}${num("s-over", "Live red at", S.overAt, "seconds")}</div>
     ${sec("Grading")}<label class="ds-check"><input type="checkbox" id="s-strict" ${S.strict ? "checked" : ""}> Anchors need the exact phrase <span class="muted">(off: most of its words)</span></label>
     ${sec("Look")}<div class="ds-segmented">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button type="button" data-theme="${v}" aria-pressed="${(store.get("theme") || "auto") === v}">${l}</button>`).join("")}</div>
+    ${sec("AI", "optional, your own account")}${aiSettings()}
     ${sec("Your pack", localStorage.getItem("rh.pack") ? "your bits, stories and interviews, kept in this browser" : "you're on the sample; your first edit makes it yours")}<div class="actions"><button type="button" class="ds-button is-small" id="s-pack"><span class="mi">download</span> Export pack</button>${localStorage.getItem("rh.pack") ? `<span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-sample" style="color:var(--status-critical-text)">Back to the sample</button>` : ""}</div>
     ${sec("Your progress", "pass counts, settings, the interview you're on and your pack, as one file; Import takes this or a pack")}<div class="actions"><button type="button" class="ds-button is-small" id="s-export"><span class="mi">download</span> Export</button><label class="ds-button is-small" for="s-import" tabindex="0" role="button" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="mi">upload</span> Import</label><input type="file" id="s-import" accept="application/json" hidden><span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-wipe" style="color:var(--status-critical-text)">Reset all</button></div>
     </div>`, null, `<button type="button" class="ds-button is-minimal is-small" id="s-keys">Keyboard</button><button type="button" class="ds-button is-minimal is-small" id="s-reset">Defaults</button><span class="spacer"></span><button type="button" class="ds-button is-small" id="bit-cancel">Cancel</button><button type="button" class="ds-button is-small is-primary" id="s-save"><span class="mi">check</span> Save</button>`, true);
   if (msg) toast(msg, tone);
-  $("#s-export").onclick = () => { const out = {}; for (const k of Object.keys(localStorage)) if (k.startsWith("rh.") && k !== "rh.apikey") out[k] = localStorage.getItem(k); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ subtext: 1, exported: new Date().toISOString(), data: out }, null, 1)], { type: "application/json" })); a.download = "subtext-progress.json"; a.click(); };
+  $("#s-export").onclick = () => { const out = {}; for (const k of Object.keys(localStorage)) if (k.startsWith("rh.") && k !== "rh.ai") out[k] = localStorage.getItem(k); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ subtext: 1, exported: new Date().toISOString(), data: out }, null, 1)], { type: "application/json" })); a.download = "subtext-progress.json"; a.click(); };
   const download = (obj, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: "application/json" })); a.download = name; a.click(); };
   $("#s-pack").onclick = () => download(PACK, "subtext-pack.json");
   if ($("#s-sample")) $("#s-sample").onclick = async () => { if (!await ask("Go back to the sample pack?", "Your own bits, stories and interviews are deleted from this browser. Export the pack first to keep it.", "Delete my pack", true)) return; localStorage.removeItem("rh.pack"); store.set("posting", null); location.reload(); };
@@ -526,7 +620,12 @@ function showSettings(msg, tone = "success") {
     if (j.subtextPack) { const r = Core.merge(j); if (r.error) return showSettings("That pack breaks a rule: " + r.error, "critical"); localStorage.setItem("rh.pack", JSON.stringify(j)); store.set("posting", null); return location.reload(); }
     if (!j.subtext || !j.data) throw 0; for (const [k, v] of Object.entries(j.data)) if (k.startsWith("rh.")) localStorage.setItem(k, v); location.reload(); } catch (x) { showSettings("That file isn't a Subtext export or pack.", "critical"); } };
   $("#s-wipe").onclick = async () => { if (!await ask("Reset everything?", "Progress, settings and your own pack are deleted from this browser. Export first to keep them.", "Reset all", true)) return; for (const k of Object.keys(localStorage)) if (k.startsWith("rh.")) localStorage.removeItem(k); location.reload(); };
-  $("#s-save").onclick = () => { Object.assign(S, { voice: $("#s-voice").value, rate: +$("#s-rate").value || 1, bitMax: +$("#s-bit").value || 45, storyMax: +$("#s-story").value || 75, warnAt: +$("#s-warn").value || 40, overAt: +$("#s-over").value || 60, strict: $("#s-strict").checked }); store.set("settings", S); closeBit(); toast("Settings saved"); };
+  if ($("#s-key")) $("#s-key").type = "password";
+  if ($("#s-or")) $("#s-or").onclick = () => openRouterSignIn();
+  if ($("#s-ai-off")) $("#s-ai-off").onclick = () => { localStorage.removeItem("rh.ai"); showSettings("Disconnected"); };
+  $("#s-save").onclick = () => {
+    const key = $("#s-key") && $("#s-key").value.trim(), model = $("#s-model").value.trim(), cur = store.get("ai");
+    if (key) store.set("ai", { provider: $("#s-prov").value, key, model }); else if (cur) store.set("ai", Object.assign(cur, { model })); Object.assign(S, { voice: $("#s-voice").value, rate: +$("#s-rate").value || 1, bitMax: +$("#s-bit").value || 45, storyMax: +$("#s-story").value || 75, warnAt: +$("#s-warn").value || 40, overAt: +$("#s-over").value || 60, strict: $("#s-strict").checked }); store.set("settings", S); closeBit(); toast("Settings saved"); };
   $("#s-reset").onclick = () => { Object.assign(S, DEFAULTS); store.set("settings", S); showSettings("Back to the defaults"); };
   $("#s-keys").onclick = showKeys;
   dlg.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { store.set("theme", b.dataset.theme); applyTheme(); showSettings(); });
@@ -558,7 +657,8 @@ $("#view").onclick = e => {
   if (item) { if (item.dataset.bit) showBit(item.dataset.bit); else if (item.dataset.rap) showRapport(+item.dataset.rap); else { drill.next(item.dataset.pick); drill.paint(); } return; }
   const id = e.target.closest("button") && e.target.closest("button").id;
   if (id === "d-start") drill.start(); else if (id === "d-stop") drill.stop(); else if (id === "d-peek") peek();
-  else if (id === "d-skip" || id === "d-next") { drill.next(); drill.paint(); } else if (id === "d-again") { drill.phase = "ask"; drill.result = null; drill.paint(); }
+  else if (id === "d-skip" || id === "d-next") { drill.next(); drill.paint(); } else if (id === "d-again") { drill.phase = "ask"; drill.result = null; drill.coach = null; drill.paint(); }
+  else if (id === "d-coach") drill.coachMe(); else if (id === "d-follow") drill.followUp(); else if (id === "d-mockread") drill.mockRead();
   else if (id === "d-mock") drill.startMock(5); else if (id === "d-endmock") drill.endMock(); else if (id === "d-deeper") { drill.deeper(); drill.paint(); }
   else if (id === "l-float") floatLive();
   else if (id === "l-notes") { navigator.clipboard.writeText(notesText()).then(() => toast("Notes copied"), () => toast("Couldn't copy", "critical")); }
@@ -597,26 +697,24 @@ function newInterview() {
   const mine = Object.values(PACK.stories || {}).map(s => `${s.title}: ${s.Result || s.say || ""}`).join("\n");
   openDlg("New interview", "Starts with the base bits. Fill why-us and the kill question after, or let a model draft them.", `<div class="form">
     ${sec("The posting")}<div class="two">${field("m-company", "Company", "")}${field("m-role", "Role title", "")}</div>${reqFields()}
-    ${sec("Draft the bits with a model", "optional, your own key")}<label class="ds-check"><input type="checkbox" id="b-on"> Use the job description text above, my resume and my stories to draft this interview for me to edit</label>
-    <div id="b-form" hidden class="stack" style="gap:12px;margin-top:8px"><p class="muted small" style="margin:0">Nothing is sent until you press Draft, and then only to the provider you pick, from this browser, under your key. The key stays in this browser. Read every bit before you trust it.</p>
-      <div class="two"><div class="ds-field"><label class="ds-field-label" for="b-provider">Provider</label><select class="ds-select" id="b-provider"><option value="anthropic" ${(store.get("provider") || "anthropic") === "anthropic" ? "selected" : ""}>Anthropic (Claude)</option><option value="openai" ${store.get("provider") === "openai" ? "selected" : ""}>OpenAI</option></select></div><div class="ds-field"><label class="ds-field-label" for="b-key">API key</label><input class="ds-input" id="b-key" type="password" autocomplete="off" value="${esc(store.get("apikey") || "")}"></div></div>
+    ${sec("Draft the bits with AI", "optional")}${ai() ? `<label class="ds-check"><input type="checkbox" id="b-on"> Draft this interview from the job description text, my resume and my stories, for me to edit</label>` : `<p class="muted small">Connect AI in Settings to have it draft why-us, the questions and any extra bits from the job description.</p>`}
+    <div id="b-form" hidden class="stack" style="gap:12px;margin-top:8px"><p class="muted small" style="margin:0">Read every bit before you trust it.</p>
       ${field("b-resume", "Your resume", "", "textarea", "paste the text")}${field("b-stories", "Your stories", mine, "textarea", "from Stories; edit what gets sent")}</div></div>`, null, footSave("m-create", "Create"), true);
   wireReq();
   const sync = () => { const on = $("#b-on").checked; $("#b-form").hidden = !on; $("#m-create").innerHTML = `<span class="mi">${on ? "auto_awesome" : "check"}</span> ${on ? "Draft" : "Create"}`; };
-  $("#b-on").onchange = sync;
+  if ($("#b-on")) $("#b-on").onchange = sync;
   $("#m-create").onclick = async e => {
-    const btn = e.currentTarget, company = $("#m-company").value.trim(), role = $("#m-role").value.trim() || "Role", pid = slug(company), draft = $("#b-on").checked;
+    const btn = e.currentTarget, company = $("#m-company").value.trim(), role = $("#m-role").value.trim() || "Role", pid = slug(company), draft = !!$("#b-on") && $("#b-on").checked;
     if (!pid) return edMsg("Company name needed.");
     if (PACK.postings[pid]) return edMsg(`${company} is already in your interviews.`);
-    if (draft && !$("#b-key").value.trim()) return edMsg("An API key is needed to draft. Untick the box to create the interview without one.");
     if (draft && !$("#r-text").value.trim()) return edMsg("Paste the job description text to draft from it.");
     btn.disabled = true; const req = await readReq(pid); btn.disabled = false;
     if (typeof req === "string") return edMsg(req);
     let P = Object.assign(blankPosting(company, role), { req }), note = "Added";
     if (draft) {
-      const key = $("#b-key").value.trim(), provider = $("#b-provider").value; store.set("apikey", key); store.set("provider", provider);
+      const prompt = draftPrompt(req.text, $("#b-resume").value, $("#b-stories").value); if (!await aiOK("draft", prompt)) return;
       btn.disabled = true; edMsg("Drafting, this takes a minute", "muted");
-      try { P = Object.assign(fromDraft(await callModel(provider, key, draftPrompt(req.text, $("#b-resume").value, $("#b-stories").value)), company, role), { req }); note = "Drafted"; }
+      try { P = Object.assign(fromDraft(await aiJSON(prompt), company, role), { req }); note = "Drafted"; }
       catch (x) { btn.disabled = false; return edMsg(x.message); }
     }
     commit(p => {
@@ -648,17 +746,6 @@ ${resume.slice(0, 12000)}
 STORIES (the candidate's own, with numbers):
 ${stories.slice(0, 12000)}
 `;
-}
-async function callModel(provider, key, prompt) {
-  let r;
-  try { r = provider === "anthropic"
-    ? await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true", "content-type": "application/json" }, body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 4000, messages: [{ role: "user", content: prompt }] }) })
-    : await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + key, "content-type": "application/json" }, body: JSON.stringify({ model: "gpt-5", messages: [{ role: "user", content: prompt }] }) }); }
-  catch (e) { throw new Error("Couldn't reach the provider. Check the connection and try again."); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`The provider refused the request (${r.status}). ${(j.error && j.error.message) || ""}`);
-  const text = provider === "anthropic" ? (j.content || []).map(c => c.text || "").join("") : j.choices[0].message.content, m = text.match(/\{[\s\S]*\}/);
-  try { return JSON.parse(m[0]); } catch (e) { throw new Error("The model returned no usable JSON. Try again."); }
 }
 const DRAFT_FIELDS = ["title", "asks", "real", "opener", "body", "truth", "keys", "proof", "max", "cluster"];
 function fromDraft(d, company, role) {
@@ -695,6 +782,7 @@ const darkMQ = matchMedia("(prefers-color-scheme: dark)");
 const applyTheme = () => { const t = store.get("theme") || "auto"; document.documentElement.dataset.theme = t === "auto" ? (darkMQ.matches ? "dark" : "light") : t; };
 darkMQ.addEventListener("change", applyTheme); applyTheme();
 render();
+openRouterReturn();
 // First run: three lines on what this is, then straight into a drill.
 function welcome() {
   const step = (icon, title, text) => `<div class="wstep"><span class="mi fill">${icon}</span><div><b>${title}</b><div class="muted">${text}</div></div></div>`;

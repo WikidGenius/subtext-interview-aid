@@ -255,3 +255,8 @@ details.say .script{margin-top:var(--space-2)}
 [aria-invalid="true"]{border-color:var(--status-critical-text)}
 .ds-button.is-danger{background:var(--status-critical-text);border-color:transparent;color:#fff}
 #ask-body{white-space:pre-wrap;max-height:50vh;overflow:auto;margin:0}
+/* AI results: quiet, beside the thing they're about */
+.coach{margin-top:var(--space-4);padding:var(--space-4);border-radius:var(--radius-control);background:var(--surface-tinted)}
+.coach p{margin:0 0 var(--space-2)}
+.coach .cap{margin-bottom:2px}
+.followq{font-size:var(--type-size-heading);font-weight:var(--type-weight-semibold);margin-bottom:var(--space-3)}
