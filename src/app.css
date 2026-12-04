@@ -10,8 +10,31 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .ds-button.is-stop{border-color:var(--status-critical-text);background:var(--status-critical-text);color:#fff;box-shadow:none}
 .ds-button.is-stop:hover{background:color-mix(in srgb,var(--status-critical-text) 86%,#000);box-shadow:var(--shadow-medium)}
 /* Brand: Decoder. Ink and Paper swap by theme. Signal marks meaning only (the highlight, the 60 s light), never body text. */
-:root{--ink:#15171C;--paper:#F5F3EE;--sig:#EE5019;--brand:var(--sig)}
-[data-theme="dark"]{--ink:#F5F3EE}
+@font-face{font-family:"Bricolage";src:url(../brand/bricolage-800.woff2) format("woff2");font-weight:800;font-display:swap}
+:root{--ink:#15171C;--paper:#F5F3EE;--sig:#EE5019;--brand:var(--sig);--font-display:"Bricolage","Open Sans",system-ui,sans-serif}
+/* Ink and paper do the work: the JGDS blue accent becomes ink, the ground becomes paper. */
+:root,[data-theme="light"]{--bg:var(--paper);--surface:#fff;--surface-2:#EAE7E0;--surface-tinted:#ECE9E2;--text:var(--ink);--muted:#5E6066;--slate:#5E6066;--border:#D8D4CB;--border-strong:#BCB7AD;
+  --accent:#15171C;--accent-strong:#15171C;--accent-dark:#15171C;--accent-text:#15171C;--text-accent:#15171C;--accent-soft:#E4E1DA;--on-accent:var(--paper);--decode-bg:#15171C}
+[data-theme="dark"]{--ink:#F5F3EE;--bg:#15171C;--surface:#1E2026;--surface-2:#2A2C33;--surface-tinted:#23252B;--text:var(--paper);--muted:#A4A5AA;--slate:#A4A5AA;--border:#33353C;--border-strong:#45474F;
+  --accent:#F5F3EE;--accent-strong:#F5F3EE;--accent-dark:#F5F3EE;--accent-text:#F5F3EE;--text-accent:#F5F3EE;--accent-soft:#2E3036;--on-accent:#15171C;--decode-bg:#0C0D10}
+.ds-button.is-primary,.micbtn{color:var(--on-accent)}
+.display,.ds-page-title,.ds-modal-title,.verdict .display,.before h3{font-family:var(--font-display);font-weight:800;letter-spacing:-.01em}
+/* The decode card: Ink ground, what they meant in Bricolage, the Signal sweep, Ugh reacting on the right. */
+.decode{display:flex;align-items:center;gap:var(--space-4);margin-top:var(--space-3);padding:var(--space-4) var(--space-5);border-radius:var(--radius-card);background:var(--decode-bg);color:var(--paper);--ink:var(--paper)}
+.decode .body{flex:1;min-width:0}
+.decode .cap{color:color-mix(in srgb,var(--paper) 62%,transparent);margin:0 0 4px}
+.decode .meant{margin:0;font:800 clamp(20px,2.4vw,26px)/1.2 var(--font-display);letter-spacing:-.01em}
+.decode .ugh{width:56px;height:56px}
+mark.grab{color:inherit;padding:0 .08em;margin-left:-.08em;-webkit-box-decoration-break:clone;box-decoration-break:clone;background:linear-gradient(var(--sig),var(--sig)) no-repeat 0 0/0% 100%;animation:grab .6s .35s cubic-bezier(.65,0,.35,1) forwards}
+mark.grab.held{animation:none;background-size:100% 100%}
+@keyframes grab{to{background-size:100% 100%}}
+.feedcard .decode{margin:0 0 var(--space-4)}
+.feedcard:not(:last-child) .decode .ugh{display:none}
+.ugh{display:block;flex:none;width:48px;height:48px}
+.verdict .ugh{margin-left:auto}
+.thinking{display:flex;align-items:center;gap:var(--space-3)}.thinking .ugh{width:40px;height:40px}.thinking p{margin:0}
+.ds-empty-state .ugh{margin:0 auto var(--space-3)}
+@media (prefers-reduced-motion:reduce){mark.grab{animation:none;background-size:100% 100%}}
 .wordmark{display:flex;align-items:center;color:var(--ink)}
 .wordmark .wm{height:19px;width:auto;display:block}
 .ds-sidebar-mark{background:none}
@@ -55,7 +78,9 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .dot.s2{background:var(--status-success);border-color:var(--status-success)}
 .dot.cur{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--accent)}
 /* anchors */
-mark{background:color-mix(in srgb,var(--status-review) 28%,transparent);color:inherit;border-radius:4px;padding:0 3px}
+mark{background:color-mix(in srgb,var(--text) 9%,transparent);color:inherit;font-weight:600;border-radius:4px;padding:0 3px}
+/* What you say out loud reads in the text face. Bricolage is for headings and the decode. */
+.feedcard .display,.pip-card .display{font-family:var(--font-ui);font-weight:600;letter-spacing:0}
 b.num{font-weight:700;color:var(--accent-text)}
 .anchors{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 var(--space-3)}
 .anchors .ds-pill{display:inline-block;line-height:1.4;padding:4px 10px;font-size:var(--type-size-dense);font-weight:var(--type-weight-semibold);color:var(--accent-text);background:var(--action-fill-selected)}
