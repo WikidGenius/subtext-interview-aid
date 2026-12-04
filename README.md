@@ -6,21 +6,21 @@ Subtext is an interview rehearsal app. The interviewer asks a question out loud,
 
 ## The technique
 
-- **Bits.** An answer is 30 to 45 seconds: an opener with a number, two or three sentences, and an exit line that hands the turn back.
-- **Decode.** Every question has a real question under it. "You've never run a team?" means "Can you run mine?" The bit answers the real one.
-- **Stories.** Each bit is backed by a job story: what was going on, what you did, what changed, and the minute you say out loud. "Tell me more" brings it up.
+- **Answers.** An answer is 30 to 45 seconds: an opener with a number, two or three sentences, and an exit line that hands the turn back.
+- **Decode.** Every question has a real question under it. "You've never run a team?" means "Can you run mine?" The answer goes to the real one.
+- **Stories.** Each answer is backed by a job story: what was going on, what you did, what changed, and the minute you say out loud. "Tell me more" brings it up.
 - **True lines.** A soft spot gets one pre-written true line, so honesty has a script.
 
 ## Screens
 
 The sidebar has two groups. Practice:
 
-- **Drill** asks one bit at a time and grades it. The question appears word by word as it's spoken, then what they really mean. Go deeper drills the story behind the bit, and Mock five runs five in a row.
-- **Live** is for the call, with the same layout as Drill: the question as it's heard, what they mean, then what you say. The light sits in a bar pinned to the bottom of the window, and Float puts it over the video call.
+- **Drill** asks one question at a time and grades your answer. The question appears word by word as it's spoken. Easy then shows what they really mean and a hint (a few key phrases and the story they come from), Medium shows only what they mean, and Hard shows just the question. Go deeper drills the story behind the answer, and Mock five runs five in a row.
+- **Live** is for the call, with the same layout as Drill on Easy, plus the rest of the answer and the story behind it. Each question gets one card, captioned as it's heard. Once you start answering, Live stays quiet until you pause, so your own answer can't start a new card. The light sits in a bar pinned to the bottom of the window, and Float puts it over the video call.
 
 Prepare:
 
-- **Map** shows every bit by cluster with its status.
+- **Map** shows every answer by cluster with its status.
 - **Stories** is where you enter and edit your job stories.
 - **Job** shows the job you're preparing for: the posting (a link, an uploaded file or the pasted text), your pay number, why-us, the kill question, your questions and rapport. It also lists your other jobs, so you can switch between them or add a new one.
 

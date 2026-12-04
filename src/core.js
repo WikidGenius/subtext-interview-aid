@@ -92,11 +92,11 @@ const Core = (() => {
       if (b.truth && C.banned.some(r => new RegExp(r.re, "i").test(b.truth))) bad(`the true line of "${b.title || b.id}" uses an inside-voice phrase.`);
       return b;
     });
-    const ids = bits.map(b => b.id); if (new Set(ids).size !== ids.length) bad("two bits share an id.");
+    const ids = bits.map(b => b.id); if (new Set(ids).size !== ids.length) bad("two answers share an id.");
     if ((P.questions || []).length !== 3) bad("it needs exactly three questions for them.");
-    for (const [id, o] of Object.entries(over)) { if (!ids.includes(id)) bad(`an override names bit "${id}", which doesn't exist.`); if (Object.keys(o).some(k => !BIT_FIELDS.includes(k))) bad(`the override on "${id}" has an unknown field.`); }
+    for (const [id, o] of Object.entries(over)) { if (!ids.includes(id)) bad(`an override names answer "${id}", which doesn't exist.`); if (Object.keys(o).some(k => !BIT_FIELDS.includes(k))) bad(`the override on "${id}" has an unknown field.`); }
     for (const r of P.rapport || []) if (!r.who || !r.src) bad("each rapport row needs who and a source.");
-    if (P.kill && !ids.includes(P.kill)) bad("the kill question names a bit that doesn't exist.");
+    if (P.kill && !ids.includes(P.kill)) bad("the kill question names an answer that doesn't exist.");
     return { id: pid, name: P.name, company: P.company, role: P.role, about: P.about || "", req: P.req || null, rapport: P.rapport || [], questions: P.questions, kill: P.kill || "", bits };
   }
   // Returns {data} for the app, or {error} with the first rule it broke, in words.

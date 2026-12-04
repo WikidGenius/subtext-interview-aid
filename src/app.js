@@ -230,10 +230,10 @@ function editBit(id, fresh) {
   const b = fresh ? { id: "", cluster: "craft", title: "", asks: [], real: "", opener: "", body: "", truth: "", keys: [], proof: [], max: 45 } : bitById[id];
   const base = PACK.content.bits.find(x => x.id === id), templated = base && /\{\w+\}/.test(base.opener + (base.body || ""));
   const clusters = CL.filter(c => !["lines", "rapport", "ask", "comp"].includes(c.id));
-  openDlg(fresh ? "New bit" : b.title, fresh ? "An answer this job needs that the base set lacks." : base ? "Changes apply to this job only, unless you tick the box." : "An answer for this job only.",
+  openDlg(fresh ? "New answer" : b.title, fresh ? "An answer this job needs that the base set lacks." : base ? "Changes apply to this job only, unless you tick the box." : "An answer for this job only.",
     `<div class="form">${fresh ? `${sec("Where it lives")}<div class="two">${field("e-id", "Id", "", "input", "lowercase, no spaces")}<div class="ds-field"><label class="ds-field-label" for="e-cluster">Cluster</label><select class="ds-select" id="e-cluster">${clusters.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></div></div>` : ""}
     ${sec("The question")}${field("e-title", "Title", b.title)}${field("e-asks", "They say", b.asks.join("\n"), "textarea", "one question per line")}${field("e-real", "They mean", b.real, "input", "the real question under it")}
-    ${sec("The bit", "*asterisks* mark anchors")}${field("e-opener", "Opener", b.opener, "textarea", "one sentence with a number")}${field("e-body", "Then", b.body, "textarea", "two or three sentences")}${field("e-truth", "True line", b.truth || "", "input", "optional, for a soft spot")}
+    ${sec("The answer", "*asterisks* mark key phrases")}${field("e-opener", "Opener", b.opener, "textarea", "one sentence with a number")}${field("e-body", "Then", b.body, "textarea", "two or three sentences")}${field("e-truth", "True line", b.truth || "", "input", "optional, for a soft spot")}
     ${sec("Routing and proof")}<div class="two">${field("e-keys", "Routing words", b.keys.join(", "), "input", "comma separated")}${field("e-proof", "Story IDs", b.proof.join(", "), "input", "comma separated, from Stories")}</div>
     ${field("e-max", "Limit", String(b.max || 45), "input", "seconds")}
     ${base && !templated ? `<label class="ds-check"><input type="checkbox" id="e-all"> Change it for every job</label>` : ""}</div>`, null, footSave("e-save"), true);
@@ -242,9 +242,9 @@ function editBit(id, fresh) {
     const f = { title: $("#e-title").value.trim(), asks: lines($("#e-asks").value), real: $("#e-real").value.trim(), opener: $("#e-opener").value.trim(), body: $("#e-body").value.trim(), truth: $("#e-truth").value.trim(),
       keys: commas($("#e-keys").value), proof: commas($("#e-proof").value).map(x => x.toUpperCase()), max: +$("#e-max").value || 45 };
     commit(p => {
-      if (!bid) return "The bit needs an id.";
+      if (!bid) return "The answer needs an id.";
       const P = rawPosting(p), base = p.content.bits.find(x => x.id === bid), extra = (P.extra = P.extra || []).find(x => x.id === bid);
-      if (fresh) { if (base || extra) return `A bit called ${bid} already exists.`; P.extra.push(Object.assign({ id: bid, cluster: $("#e-cluster").value }, f)); return; }
+      if (fresh) { if (base || extra) return `An answer called ${bid} already exists.`; P.extra.push(Object.assign({ id: bid, cluster: $("#e-cluster").value }, f)); return; }
       if (extra) { Object.assign(extra, f); return; }
       P.overrides = P.overrides || {};
       if (all) { Object.assign(base, f); delete P.overrides[bid]; return; }
@@ -270,8 +270,8 @@ function editStory(sid) {
   openDlg(sid ? s.title : "New story", "A job story: what was going on, what you did, what changed. Every number you say out loud has to be in the record.",
     `<div class="form">${ai() ? `${sec("Draft from notes", "optional")}${field("e-notes", "Notes", "", "textarea", "a resume bullet, or what happened, with the numbers")}<div class="actions">${aiBtn("e-draft", "Draft the story", "your notes")}</div>${sec("The story")}` : ""}${field("e-title", "Title", s.title, "input", "a few words you'll recognize")}
     ${sec("The record")}${REC_FIELDS.map(([k, hint]) => field("e-" + k, k, s[k] || "", "textarea", hint)).join("")}
-    ${sec("Say it in a minute", "*asterisks* mark anchors; blank uses the Result")}${field("e-say", "", s.say || "", "textarea")}
-    ${links.length ? `<div class="ds-field"><label class="ds-field-label" for="e-link">Proof for <span class="muted" style="font-weight:400">the bit this story backs up; Go deeper drills it</span></label><select class="ds-select" id="e-link"><option value="">not yet</option>${links.map(b => `<option value="${b.id}">${esc(b.title)}</option>`).join("")}</select></div>` : ""}</div>`,
+    ${sec("Say it in a minute", "*asterisks* mark key phrases; blank uses the Result")}${field("e-say", "", s.say || "", "textarea")}
+    ${links.length ? `<div class="ds-field"><label class="ds-field-label" for="e-link">Proof for <span class="muted" style="font-weight:400">the answer this story backs up; Go deeper drills it</span></label><select class="ds-select" id="e-link"><option value="">not yet</option>${links.map(b => `<option value="${b.id}">${esc(b.title)}</option>`).join("")}</select></div>` : ""}</div>`,
     null, footSave("e-save", "Save", sid ? `<button type="button" class="ds-button is-small is-minimal" id="e-del" style="color:var(--status-critical-text)">Delete</button>` : ""), true);
   $("#e-say").rows = 6;
   $("#e-save").onclick = e => commit(p => {
@@ -291,7 +291,7 @@ function editStory(sid) {
       edMsg("Drafted. Read it, fix anything that isn't true, then save.", "muted"); } catch (x) { edMsg(x.message); }
     btn.disabled = false;
   };
-  if (sid) $("#e-del").onclick = async e => { const btn = e.currentTarget; if (!await ask(`Delete "${s.title}"?`, "It comes off every bit it backs up. This can't be undone.", "Delete", true)) return;
+  if (sid) $("#e-del").onclick = async e => { const btn = e.currentTarget; if (!await ask(`Delete "${s.title}"?`, "It comes off every answer it backs up. This can't be undone.", "Delete", true)) return;
     commit(p => { delete p.stories[sid]; for (const b of allBits(p)) if (b.proof) b.proof = b.proof.filter(x => x !== sid); }, btn, "Deleted"); };
 }
 function storiesView() {
@@ -299,7 +299,7 @@ function storiesView() {
   const cards = Object.entries(STORY).map(([sid, s]) => { const u = used(sid);
     const res = s.db.Result;
     return `<section class="ds-card storycard"><header><i class="dot s${storyStatus(sid)}"></i><h3>${esc(s.title)}</h3><span class="muted">${sid}</span></header>
-      ${res ? `<p class="result">${esc(res)}</p><details class="say"><summary>Say it in a minute</summary>${strip({ opener: s.say, body: "" })}<div class="script">${mark(s.say)}</div></details>` : `<div class="script">${mark(s.say)}</div>`}<p class="muted small">${u.length ? "Proof for: " + u.map(b => esc(b.title)).join(", ") : "Not proof for any bit yet. Pick one in Edit to drill it."}</p>
+      ${res ? `<p class="result">${esc(res)}</p><details class="say"><summary>Say it in a minute</summary>${strip({ opener: s.say, body: "" })}<div class="script">${mark(s.say)}</div></details>` : `<div class="script">${mark(s.say)}</div>`}<p class="muted small">${u.length ? "Proof for: " + u.map(b => esc(b.title)).join(", ") : "Not behind any answer yet. Pick one in Edit to drill it."}</p>
       <div class="actions">${u.length ? `<button type="button" class="ds-button is-small" data-sdrill="${sid}"><span class="mi">mic</span> Drill</button>` : ""}${editBtn("story", sid)}</div></section>`; });
   return `<div class="page">${pageHead("Stories", `<button type="button" class="ds-button is-small is-primary" id="st-new"><span class="mi">add</span> New story</button>`)}
     <div class="stack">${cards.join("") || `<div class="ds-empty-state">${ugh("meh")}No stories yet. Add the first one.</div>`}</div></div>`;
@@ -339,7 +339,7 @@ function editPosting() {
     ${reqFields(p.req)}
     ${sec("Comp", "one number, then silence")}<div class="two">${field("e-target", "Target", p.target || "")}${field("e-fallback", "If they push", p.fallback || "")}</div>
     ${sec("Why us")}${field("e-why1", "Opener", why.opener, "textarea", "one concrete reason with a number")}${field("e-why2", "Then", why.body, "textarea")}
-    ${sec("On the call")}<div class="ds-field"><label class="ds-field-label" for="e-kill">The kill question <span class="muted" style="font-weight:400">the bit they'll press hardest on</span></label><select class="ds-select" id="e-kill"><option value="">none</option>${kills}</select></div>
+    ${sec("On the call")}<div class="ds-field"><label class="ds-field-label" for="e-kill">The kill question <span class="muted" style="font-weight:400">the question they'll press hardest on</span></label><select class="ds-select" id="e-kill"><option value="">none</option>${kills}</select></div>
     ${field("e-qs", "Your three questions", (p.questions || []).join("\n"), "textarea", "one per line")}
     ${field("e-rap", "Rapport", (p.rapport || []).map(r => [r.who, r.fact, r.use, r.src].join(" | ")).join("\n"), "textarea", "one per line: who | fact | how to use it | source")}</div>`, null, footSave("e-save"), true);
   wireReq();
@@ -353,7 +353,7 @@ function editPosting() {
 }
 const dots = cur => {
   const groups = CL.map(c => ({ c, bits: drillable.filter(b => b.cluster === c.id) })).filter(g => g.bits.length);
-  return `<div class="bits" role="group" aria-label="Pick a bit">${groups.map(g => `<div class="grp"><span>${esc(g.c.name)}</span><div>${g.bits.map(b => `<button type="button" class="dot s${status(b.id)}${b.id === cur ? " cur" : ""}" data-pick="${b.id}" title="${esc(b.title)}" aria-label="${esc(b.title)}${b.id === cur ? ", current" : ""}" aria-current="${b.id === cur}"></button>`).join("")}</div></div>`).join("")}</div>`;
+  return `<div class="bits" role="group" aria-label="Pick an answer">${groups.map(g => `<div class="grp"><span>${esc(g.c.name)}</span><div>${g.bits.map(b => `<button type="button" class="dot s${status(b.id)}${b.id === cur ? " cur" : ""}" data-pick="${b.id}" title="${esc(b.title)}" aria-label="${esc(b.title)}${b.id === cur ? ", current" : ""}" aria-current="${b.id === cur}"></button>`).join("")}</div></div>`).join("")}</div>`;
 };
 
 // ---------- Drill: one bit at a time, spoken, graded. Misses come back sooner. ----------
@@ -426,7 +426,7 @@ const drill = {
     const b = this.bit, r = this.result, m = this.mock, s = this.story, t = this.target();
     const nClean = s ? storyClean(s.sid) : clean(b.id), hasStories = b.proof.some(x => STORY[x]);
     // The question shows once it's been asked. Before that, a prompt; while it's asked, captions; the decode only after the last word.
-    const revealed = this.revealed === this.ask || !SR, asking = this.phase === "asking";
+    const revealed = this.revealed === this.ask || !SR, asking = this.phase === "asking", graded = this.phase === "graded", lv = level();
     const q = revealed ? `<div class="display">${esc(this.ask)}</div>`
       : asking ? `<div class="display" id="drill-q" aria-label="${esc(this.ask)}">${this.ask.split(/\s+/).map((w, i) => `<span class="w${i < this.shown ? " on" : ""}" aria-hidden="true">${esc(w)} </span>`).join("")}</div>`
       : `<div class="display waiting">Press the mic to hear the question.</div>`;
@@ -440,27 +440,37 @@ const drill = {
         <div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-mock"><span class="mi">replay</span> Another five</button>${m.read ? "" : aiBtn("d-mockread", "How did that go?", "the five questions and what you said")}<button type="button" class="ds-button" id="d-endmock">Back to Drill</button></div></div>`;
     }
     if (this.phase === "ask") stage = `<div class="stage"><button type="button" class="micbtn" id="d-start" aria-label="Answer"><span class="mi fill">mic</span></button>
-        <p class="hint">Hear the question, say the bit, stop talking.</p>
+        <p class="hint">Hear the question, say your answer, stop talking.</p>
         <div class="actions"><button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek</button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}${s ? "" : `<button type="button" class="ds-button" id="d-mock"><span class="mi">timer_play</span> Mock five</button>`}<button type="button" class="ds-button is-minimal" id="d-skip">Skip</button></div></div>`;
     else if (this.phase === "asking") stage = `<div class="stage"><button type="button" class="micbtn" id="d-skipask" aria-label="Answer now"><span class="mi fill">hearing</span></button><p class="hint">Listen to the question. Press to answer now.</p></div>`;
     else if (this.phase === "listening") stage = `<div class="stage"><button type="button" class="micbtn live" id="d-stop" aria-label="Done"><span class="mi fill">stop</span></button>
         <div class="timer" id="drill-timer">0</div><div class="transcript" id="drill-live">Listening</div><p class="hint">A pause ends it.</p></div>`;
-    else if (r.empty) stage = `<div class="stage"><div class="row bad"><span class="mi">mic_off</span><div class="body">${micError ? MIC_MSG[micError] || micError : "Nothing heard. Say the bit after the question ends, or check the mic icon in the address bar."}</div></div>
+    else if (r.empty) stage = `<div class="stage"><div class="row bad"><span class="mi">mic_off</span><div class="body">${micError ? MIC_MSG[micError] || micError : "Nothing heard. Answer after the question ends, or check the mic icon in the address bar."}</div></div>
         <div class="actions"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button><button type="button" class="ds-button is-minimal" id="d-next">Next</button></div></div>`;
     else { const anchorsHit = Core.coverage(t, this.text(), S.strict);
-      stage = `<div class="verdict"><div class="display">${r.pass ? "Clean." : "Again."}</div>${s && !s.sid ? "" : `<span class="ds-pill ${r.pass ? "is-ready" : "is-going"}">${nClean} of 3 clean</span>`}${anchorsHit.length ? `<span class="ds-pill is-plain">${anchorsHit.filter(x => x.ok).length} of ${anchorsHit.length} anchors</span>` : ""}</div>
+      stage = `<div class="verdict"><div class="display">${r.pass ? "Clean." : "Again."}</div>${s && !s.sid ? "" : `<span class="ds-pill ${r.pass ? "is-ready" : "is-going"}">${nClean} of 3 clean</span>`}${anchorsHit.length ? `<span class="ds-pill is-plain">${anchorsHit.filter(x => x.ok).length} of ${anchorsHit.length} key phrases</span>` : ""}</div>
         <div class="checks">${r.checks.map(c => `<div class="row ${c.ok ? "ok" : "bad"}"><span class="mi">${c.ok ? "check_circle" : "cancel"}</span><div class="body">${c.label}${c.detail ? ` <span class="muted">${esc(c.detail)}</span>` : ""}</div></div>`).join("")}</div>
         <div class="two"><div><p class="cap">You said</p><div class="said">${esc(this.text())}</div></div>
-        <div><p class="cap">${s ? (s.sid ? "The story" : "The question") : "The bit"}</p><div class="anchors">${anchorsHit.map(x => `<span class="ds-pill ${x.ok ? "hit" : "miss"}">${mark(x.a)}</span>`).join("")}</div><div>${mark(t.opener)} ${mark(t.body)}${t.truth ? ` <span class="truth">${esc(t.truth)}</span>` : ""}${t.exit !== "" ? " " + esc(DATA.exit) : ""}</div></div></div>
+        <div><p class="cap">${s ? (s.sid ? "The story" : "The question") : "Your answer"}</p><div class="anchors">${anchorsHit.map(x => `<span class="ds-pill ${x.ok ? "hit" : "miss"}">${mark(x.a)}</span>`).join("")}</div><div>${mark(t.opener)} ${mark(t.body)}${t.truth ? ` <span class="truth">${esc(t.truth)}</span>` : ""}${t.exit !== "" ? " " + esc(DATA.exit) : ""}</div></div></div>
         ${m ? `<p class="muted" style="margin-top:var(--space-4)">Mock ${m.results.length} of ${m.n}. Next question in a moment. <button type="button" class="ds-button is-minimal is-small" id="d-endmock">Stop the mock</button></p>` :
         `${aiBlock(this.coach, o => `<p class="cap">Coach</p><p>${esc(o.note || "")}</p>${o.followup ? `<p class="cap">They might ask next</p><div class="followq">${esc(o.followup)}</div><div class="actions"><button type="button" class="ds-button is-primary" id="d-follow"><span class="mi">mic</span> Answer it</button></div>` : ""}`)}
-        <div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button>${this.coach ? "" : aiBtn("d-coach", "Coach me", "the question, the bit and what you said")}<button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek</button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}<span class="spacer"></span><button type="button" class="ds-button" id="d-next">Next</button></div>`}`; }
-    return `<div class="ask"><div class="pill-row"><span class="muted">${esc(b.title)}${s ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(s.title)}` : ""}</span>${m ? `<span class="ds-pill is-info" style="margin-left:auto">Mock ${Math.min(m.results.length + 1, m.n)} of ${m.n}</span>` : ""}</div>
-        ${q}${revealed ? decode(t.real, this.phase === "graded" ? (r.empty ? "what" : r.pass ? "meh" : "unimpressed") : "live", held) : ""}</div>
+        <div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button>${this.coach ? "" : aiBtn("d-coach", "Coach me", "the question, your prepared answer and what you said")}<button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek</button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}<span class="spacer"></span><button type="button" class="ds-button" id="d-next">Next</button></div>`}`; }
+    return `<div class="ask"><div class="pill-row"><span class="muted">${lv === "hard" && !graded ? "" : esc(b.title)}${s ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(s.title)}` : ""}</span>${m ? `<span class="ds-pill is-info" style="margin-left:auto">Mock ${Math.min(m.results.length + 1, m.n)} of ${m.n}</span>` : ""}</div>
+        ${q}${revealed && (graded || lv !== "hard") ? decode(t.real, graded ? (r.empty ? "what" : r.pass ? "meh" : "unimpressed") : "live", held) : ""}${revealed && !graded && lv === "easy" && !this.mock ? hint(t) : ""}</div>
       <div class="ds-card">${stage}</div>${dots(b.id)}`;
   },
 };
-function drillView() { if (!drill.bit) drill.next(); return `<div class="page">${pageHead("Drill")}${noMic()}<div class="stack" id="drill">${drill.html()}</div></div>`; }
+// Levels: start on Easy, end on Hard, which is how the real call feels. After an answer is graded, every level shows everything.
+const LEVELS = [["easy", "Easy", "The question, what they mean, and a hint"], ["medium", "Medium", "The question and what they mean"], ["hard", "Hard", "Just the question, like the real call"]];
+const level = () => store.get("level") || "easy";
+const levelPicker = () => `<div class="ds-segmented" role="group" aria-label="Level">${LEVELS.map(([v, l, d]) => `<button type="button" data-level="${v}" aria-pressed="${level() === v}" title="${d}">${l}</button>`).join("")}</div>`;
+// The hint: a memory jog, not the answer. Two or three key phrases and the story it comes from.
+function hint(t) {
+  const a = anchors(t).slice(0, 3), sid = (t.proof || []).find(x => STORY[x]);
+  if (!a.length && !sid) return "";
+  return `<div class="hintline"><span class="mi">lightbulb</span><span>${a.map(esc).join('<span class="sep"> · </span>')}${sid ? `${a.length ? '<span class="sep"> · </span>' : ""}<span class="muted">from ${esc(STORY[sid].title)}</span>` : ""}</span></div>`;
+}
+function drillView() { if (!drill.bit) drill.next(); return `<div class="page">${pageHead("Drill", levelPicker())}${noMic()}<div class="stack" id="drill">${drill.html()}</div></div>`; }
 function peek() { const s = drill.story; openDlg(s ? s.title : drill.bit.title, "Peek, then say it without looking.", s ? `${strip(s)}<div class="script">${mark(s.opener)}</div>${lbl("Exit", esc(DATA.exit), "script")}` : bitBody(drill.bit), null); }
 
 // ---------- Map: every bit by cluster, status at a glance, click to read. ----------
@@ -476,7 +486,7 @@ function mapView() {
   const legend = `<div class="legend"><span><i class="dot"></i> not started</span><span><i class="dot s1"></i> in progress</span><span><i class="dot s2"></i> ready</span></div>`;
   // Fixed columns (cluster.col in content.json): every cluster lives in the same column every time, stacked tight. Same place beats packed.
   const cols = [[], [], [], []]; CL.forEach((c, i) => cols[Math.min(c.col || 0, 3)].push(cards[i]));
-  const newBit = `${POST.req ? `<button type="button" class="ds-button is-small" id="m-req"><span class="mi">description</span> Job posting</button>` : ""}<button type="button" class="ds-button is-small" id="m-newbit"><span class="mi">add</span> New bit</button>`;
+  const newBit = `${POST.req ? `<button type="button" class="ds-button is-small" id="m-req"><span class="mi">description</span> Job posting</button>` : ""}<button type="button" class="ds-button is-small" id="m-newbit"><span class="mi">add</span> New answer</button>`;
   return `<div class="page wide">${pageHead("Map", legend + newBit)}<div class="grid">${cols.map(col => `<div class="col">${col.join("")}</div>`).join("")}</div></div>`;
 }
 function showRapport(i) {
@@ -486,9 +496,9 @@ function showRapport(i) {
 
 // ---------- Live: one light. Green while you talk, amber at 40s, red at 60s, STOP on an inside-voice phrase. ----------
 const live = {
-  on: false, rec: null, t0: 0, lastHeard: 0, text: "", heard: "", timer: null, stopUntil: 0, cue: null, restart: null, turns: [], report: "", feed: [], shown: 0,
+  on: false, answering: 0, rec: null, t0: 0, lastHeard: 0, text: "", heard: "", timer: null, stopUntil: 0, cue: null, restart: null, turns: [], report: "", feed: [], shown: 0,
   start() {
-    if (!SR || this.on) return; this.on = true; this.t0 = 0; this.text = ""; this.heard = ""; this.turns = []; this.report = ""; this.cue = null; this.feed = []; this.shown = 0; this.painted = ""; this.reported = null;
+    if (!SR || this.on) return; this.on = true; this.answering = 0; this.t0 = 0; this.text = ""; this.heard = ""; this.turns = []; this.report = ""; this.cue = null; this.feed = []; this.shown = 0; this.painted = ""; this.reported = null;
     const n = $("#now"), e = $("#earlier"); if (n) n.innerHTML = beforeCall(); if (e) e.innerHTML = "";
     holdMic();
     // Recognition ends on its own every so often; re-arm it, but not while the tab is hidden, and not forever if it dies at once (five quick ends = give up).
@@ -502,16 +512,21 @@ const live = {
   endTurn() { if (this.t0 && this.text.trim()) this.turns.push({ text: this.text.trim(), secs: (this.lastHeard - this.t0) / 1000, at: this.t0 }); this.text = ""; },
   hear(finals, interim) {
     const now = Date.now(), said = (finals.join(" ") + " " + interim).trim(); if (!said) return;
-    // The newest card captions its question as it's heard. A pause or six seconds closes it, so your answer doesn't run on into it.
-    // ponytail: the mic can't tell who's talking; an answer that starts with no pause can leak a few words in.
-    const last = this.feed[this.feed.length - 1]; if (last && last.open && (now - this.lastHeard > 1200 || now - last.at > 6000)) last.open = false;
+    // One card per question. While the question is being asked, the card captions it (and re-matches on the whole question, so it lands on the right answer).
+    // The first pause ends the question and starts your turn: no new cards for at least 8 seconds, and then only after you pause, so your own answer can't start one.
+    // ponytail: the mic can't tell who's talking. A question asked with no pause after your answer waits for your next pause; a pause-free run-on answer can leak into the caption.
+    const gap = now - this.lastHeard, last = this.feed[this.feed.length - 1];
+    if (last && last.open && (gap > 1000 || now - last.at > 6000)) { last.open = false; this.answering = now; }
+    if (this.answering && gap > 1200 && now - this.answering > 8000) this.answering = 0;
     if (!this.t0 || now - this.lastHeard > 2500) { this.endTurn(); this.t0 = now; }
     this.lastHeard = now;
     const fresh = finals.join(" ") + " " + interim;
     if (BANNED.some(b => b.re.test(fresh))) this.stopUntil = now + 2500;
-    for (const f of finals) { this.text += " " + f; this.route(f); }
-    if (interim) this.route(interim);
-    const top = this.feed[this.feed.length - 1]; if (top && top.open) top.q = (this.text + " " + interim).trim().split(/\s+/).slice(-25).join(" ");
+    const open = () => { const x = this.feed[this.feed.length - 1]; return x && x.open ? x : null; };
+    for (const f of finals) { this.text += " " + f; if (!open() && !this.answering) this.route(f); }
+    if (interim && !open() && !this.answering) this.route(interim);
+    const top = open(); if (top) { top.q = (this.text + " " + interim).trim().split(/\s+/).slice(-25).join(" ");
+      const b = !top.story && Core.route(top.q, drillable); if (b && b.id !== top.bit.id) { top.bit = this.cue = b; top.rebuild = true; } }
     this.heard = said.split(/\s+/).slice(-12).join(" ");
   },
   // Core.route: word overlap with the bit's questions and keys, so "tell me a bit about yourself" still lands on the intro.
@@ -529,20 +544,22 @@ const live = {
     if (now < this.stopUntil) { cls = "stop"; txt = "STOP"; }
     else if (talking) { cls = s > S.overAt ? "over" : s > S.warnAt ? "warn" : "go"; txt = s.toFixed(0); }
     // Write to the DOM only when something changed: this runs every 150ms for the length of a call.
-    const key = cls + "|" + txt + "|" + this.on + "|" + this.heard + "|" + micError;
+    const key = cls + "|" + txt + "|" + this.on + "|" + this.heard + "|" + micError + "|" + !!this.answering;
     if (key !== this.painted) { this.painted = key;
       el.className = "light " + cls; el.textContent = txt;
       announce(cls === "stop" ? "Stop. Inside voice." : cls === "over" ? "Over time." : cls === "warn" ? "Forty seconds." : cls === "idle" && this.on ? "Listening." : "");
       const mb = $("#mic-banner"); if (mb) mb.innerHTML = micBanner();
       const b = $("#l-toggle"); if (b) { b.innerHTML = this.on ? `<span class="mi">stop</span> Stop` : `<span class="mi">mic</span> Start`; b.className = "ds-button is-big " + (this.on ? "is-stop" : "is-primary"); }
-      const h = $("#heard"); if (h) h.textContent = this.on ? (this.heard ? "Heard: " + this.heard : "Listening") : "";
+      const h = $("#heard"); if (h) h.textContent = !this.on ? "" : this.answering ? "Your turn. Listening for the next question after you pause." : this.heard ? "Heard: " + this.heard : "Listening for a question";
       pipPaint(cls, txt, this.on ? this.heard : "");
     }
     // The newest question sits where Drill's question sits, above the light. The one it replaces moves to the top of Earlier, kept for the record.
     const now$ = $("#now"); if (now$) { while (this.shown < this.feed.length) { const item = this.feed[this.shown++]; const d = document.createElement("div"); d.className = "feeditem"; d.innerHTML = cardHtml(item); item.el = d;
       const prev = now$.querySelector(".feeditem"); if (prev) $("#earlier").prepend(prev); now$.appendChild(d); pipShow(d); }
       const w = $("#earlier-wrap"); if (w) w.hidden = this.feed.length < 2; }
-    const top = this.feed[this.feed.length - 1]; if (top && top.el && top.qShown !== top.q) { top.qShown = top.q; top.el.querySelector(".q").textContent = top.q; pipShow(top.el); }
+    const top = this.feed[this.feed.length - 1];
+    if (top && top.el && top.rebuild) { top.rebuild = false; top.el.innerHTML = cardHtml(top); top.qShown = top.q; pipShow(top.el); }
+    else if (top && top.el && top.qShown !== top.q) { top.qShown = top.q; top.el.querySelector(".q").textContent = top.q; pipShow(top.el); }
     const e = $("#feed-empty"); if (e && e.hidden !== this.feed.length > 0) e.hidden = this.feed.length > 0;
     const r = $("#l-score"); if (r && this.reported !== this.report) { this.reported = this.report; r.innerHTML = this.report; if (this.report) r.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "end" }); }
   },
@@ -553,16 +570,16 @@ const live = {
       const tgt = item.story ? storyOf(item.story) : item.bit, as = Core.coverage(tgt, said, S.strict);
       if (!item.el || !as.length) return;
       item.el.querySelector(".anchors").innerHTML = as.map(x => `<span class="ds-pill ${x.ok ? "hit" : "miss"}">${mark(x.a)}</span>`).join("");
-      item.el.querySelector(".say").insertAdjacentHTML("beforeend", `<div class="cover ${as.every(x => x.ok) ? "ok" : ""}">${said ? `${as.filter(x => x.ok).length} of ${as.length} anchors said` : "No answer heard after this one"}</div>`);
+      item.el.querySelector(".say").insertAdjacentHTML("beforeend", `<div class="cover ${as.every(x => x.ok) ? "ok" : ""}">${said ? `${as.filter(x => x.ok).length} of ${as.length} key phrases said` : "No answer heard after this one"}</div>`);
     });
   },
 };
 function cardHtml(item) {
-  const t = item.story ? storyOf(item.story) : item.bit, s = item.story && STORY[item.story];
+  const t = item.story ? storyOf(item.story) : item.bit, s = item.story && STORY[item.story], behind = STORY[(t.proof || []).find(x => STORY[x])];
   // Drill's layout: what they asked, then what they mean, then what you say.
   return `<div class="ask"><div class="pill-row"><span class="muted">${esc(item.bit.title)}${s ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(s.title)}` : ""}</span></div>
     <div class="display q">${esc(item.q || "")}</div>${decode(t.real, "live")}</div>
-    <div class="ds-card say"><p class="cap">${s ? "Tell the story" : "Say"}</p><div class="opener${s ? " story" : ""}">${mark(t.opener)}</div>${strip(t)}${t.truth ? `<div class="truth">${esc(t.truth)}</div>` : ""}${t.id === "close" ? `<ol class="qs">${POST.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}</div>`;
+    <div class="ds-card say"><p class="cap">${s ? "Tell the story" : "Say"}</p><div class="opener${s ? " story" : ""}">${mark(t.opener)}</div>${t.body ? `<div class="then">${mark(t.body)}</div>` : ""}${strip(t)}${t.truth ? `<div class="truth">${esc(t.truth)}</div>` : ""}${!s && behind ? `<div class="behind"><span class="cap">If they say "tell me more"</span><div><b>${esc(behind.title)}</b>: ${esc(behind.db.Result || Core.plain(behind.say).split(/(?<=\.)\s/)[0])}</div></div>` : ""}${t.id === "close" ? `<ol class="qs">${POST.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}</div>`;
 }
 // Floating window (document picture-in-picture, Edge and Chrome): the light and the newest card over the video call.
 let pipWin = null;
@@ -597,7 +614,7 @@ function beforeCall() {
     ${close ? block("looks_3", "Three numbers", `<div class="script">${mark(close.opener)}</div>`) : ""}
     ${POST.rapport.length ? block("handshake", "Rapport", POST.rapport.map(r => `<div><b>${esc(r.who)}</b>: ${esc(r.fact)} <span class="muted">${esc(r.use)}</span></div>`).join("")) : ""}
     ${block("stop", "The exit line", `<div class="script">${esc(DATA.exit)}</div>`)}
-    <p class="muted" style="margin:var(--space-3) 0 0;font-size:var(--type-size-dense)">Press Start when the call connects. Each question that lands adds its bit here; a follow-up adds the story.</p></div>`;
+    <p class="muted" style="margin:var(--space-3) 0 0;font-size:var(--type-size-dense)">Press Start when the call connects. Each question that lands brings up its answer here, and "tell me more" brings up the story.</p></div>`;
 }
 // Session score, shown under the light after Stop. Turns longer than 15 words count as answers (the mic can't tell who's talking).
 function summary(turns) {
@@ -618,7 +635,7 @@ function notesText() {
   if (!live.feed.length) lines.push("No questions landed on a bit.");
   live.feed.forEach((item, i) => {
     const t = item.story ? storyOf(item.story) : item.bit, said = Core.saidAfter(live.feed, i, live.turns), cov = Core.coverage(t, said, S.strict);
-    lines.push(`${i + 1}. ${item.story ? "Story: " + STORY[item.story].title : t.title}${cov.length ? ` (${cov.filter(x => x.ok).length} of ${cov.length} anchors)` : ""}`);
+    lines.push(`${i + 1}. ${item.story ? "Story: " + STORY[item.story].title : t.title}${cov.length ? ` (${cov.filter(x => x.ok).length} of ${cov.length} key phrases)` : ""}`);
     const miss = cov.filter(x => !x.ok).map(x => x.a); if (miss.length) lines.push(`   Missed: ${miss.join("; ")}`);
     if (!said) lines.push("   No answer heard.");
   });
@@ -628,9 +645,20 @@ function notesText() {
     if (s.noNum.length) lines.push("No number up front: " + s.noNum.map(t => `"${t.first}"`).join(", ")); }
   return lines.join("\n");
 }
-const showHow = () => openDlg("How this works", "Subtext", `<div class="how">${DATA.how.map(h => `<div class="row"><span class="mi">arrow_right</span><div class="body">${esc(h)}</div></div>`).join("")}</div>`, null);
+const HOW = ["An answer is 30 to 45 seconds: an opener with a number, two or three sentences, then the exit line. About a dozen answers cover an interview.",
+  "Every question has a real question under it, and your answer goes to the real one. \"You've never run a team?\" means \"Can you run mine?\"",
+  "Drill each answer out loud until it has three clean passes. Clean means a number in the opener, under the time limit, no inside-voice phrases, and ending on the exit line.",
+  "Start on Easy, with what they mean and a hint showing. Then Medium, with what they mean only. Then Hard, with just the question, the way the real call feels.",
+  "On the call, Live shows the question as it's heard, what they mean, and your answer. The light turns amber at 40 seconds, red at 60, and shows STOP on an inside-voice phrase.",
+  "Live goes quiet while you answer. A new question gets its card after you pause.",
+  "Two lines work on any question: the exit line, and \"Do you want the two-sentence version or the story?\" If they cut in: \"Let me stop there.\"",
+  "Every answer has a job story behind it. Go deeper drills the story. In Live, \"tell me more\" brings it up.",
+  "A soft spot gets a true line. Say it once, plainly, then move on.",
+  "After Stop, each card shows which key phrases you said and which you missed.",
+  "Speech stays on this machine except for the browser's own transcription. Nothing is stored but your progress."];
+const showHow = () => openDlg("How this works", "Subtext", `<div class="how">${HOW.map(h => `<div class="row"><span class="mi">arrow_right</span><div class="body">${esc(h)}</div></div>`).join("")}</div>`, null);
 // ---------- Settings and keyboard help ----------
-const KEYS = [["1 to 5", "Drill, Live, Map, Stories, Job"], ["Space", "Drill: answer, end, or go again"], ["Enter", "Drill: next bit"], ["P", "Drill: peek"], ["Esc", "Stop a mock, close a dialog"], ["?", "This list"]];
+const KEYS = [["1 to 5", "Drill, Live, Map, Stories, Job"], ["Space", "Drill: answer, end, or go again"], ["Enter", "Drill: next question"], ["P", "Drill: peek"], ["Esc", "Stop a mock, close a dialog"], ["?", "This list"]];
 const showKeys = () => openDlg("Keyboard", "Subtext", `<div class="keys">${KEYS.map(([k, w]) => `<div class="row" style="align-items:center"><kbd>${k}</kbd><div class="body">${w}</div></div>`).join("")}</div>`, null);
 function aiSettings() {
   const a = ai(), sel = `<select class="ds-select" id="s-prov">${Object.entries(PROVIDER).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>`;
@@ -647,8 +675,8 @@ function showSettings(msg, tone = "success") {
   openDlg("Settings", "Kept in this browser.", `<div class="form">
     ${sec("Interviewer")}<div class="ds-field"><label class="ds-field-label" for="s-voice">Voice</label><select class="ds-select" id="s-voice"><option value="">Best available</option>${voices.map(v => opt(v, S.voice)).join("")}</select>${voices.length ? "" : `<span class="muted" style="font-size:var(--type-size-caption)">No voices listed yet; the browser loads them after the first spoken question.</span>`}</div>
     ${num("s-rate", "Speed", S.rate, "1 is normal")}
-    ${sec("Time")}<div class="two">${num("s-bit", "Bit limit", S.bitMax, "seconds")}${num("s-story", "Story limit", S.storyMax, "seconds")}</div><div class="two">${num("s-warn", "Live amber at", S.warnAt, "seconds")}${num("s-over", "Live red at", S.overAt, "seconds")}</div>
-    ${sec("Grading")}<label class="ds-check"><input type="checkbox" id="s-strict" ${S.strict ? "checked" : ""}> Anchors need the exact phrase <span class="muted">(off: most of its words)</span></label>
+    ${sec("Time")}<div class="two">${num("s-bit", "Answer limit", S.bitMax, "seconds")}${num("s-story", "Story limit", S.storyMax, "seconds")}</div><div class="two">${num("s-warn", "Live amber at", S.warnAt, "seconds")}${num("s-over", "Live red at", S.overAt, "seconds")}</div>
+    ${sec("Grading")}<label class="ds-check"><input type="checkbox" id="s-strict" ${S.strict ? "checked" : ""}> Key phrases need the exact words <span class="muted">(off: most of them)</span></label>
     ${sec("Look")}<div class="ds-segmented">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button type="button" data-theme="${v}" aria-pressed="${(store.get("theme") || "auto") === v}">${l}</button>`).join("")}</div>
     ${sec("AI", "optional, your own account")}${aiSettings()}
     ${sec("Your pack", localStorage.getItem("rh.pack") ? "your answers, stories and jobs, kept in this browser" : "you're on the sample; your first edit makes it yours")}<div class="actions"><button type="button" class="ds-button is-small" id="s-pack"><span class="mi">download</span> Export pack</button>${localStorage.getItem("rh.pack") ? `<span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-sample" style="color:var(--status-critical-text)">Back to the sample</button>` : ""}</div>
@@ -702,6 +730,7 @@ $("#view").onclick = e => {
   else if (id === "d-skip" || id === "d-next") { drill.next(); drill.paint(); } else if (id === "d-again") { drill.phase = "ask"; drill.result = null; drill.coach = null; drill.paint(); }
   else if (id === "d-coach") drill.coachMe(); else if (id === "d-follow") drill.followUp(); else if (id === "d-mockread") drill.mockRead();
   else if (id === "d-mock") drill.startMock(5); else if (id === "d-endmock") drill.endMock(); else if (id === "d-deeper") { drill.deeper(); drill.paint(); }
+  else if (e.target.closest("[data-level]")) { store.set("level", e.target.closest("[data-level]").dataset.level); render(); }
   else if (id === "l-float") floatLive();
   else if (id === "l-notes") { navigator.clipboard.writeText(notesText()).then(() => toast("Notes copied"), () => toast("Couldn't copy", "critical")); }
   else if (id === "m-newbit") editBit(null, true); else if (id === "m-req") { tab = "Job"; render(); } else if (id === "m-new") newInterview(); else if (id === "st-new") editStory();
@@ -758,8 +787,8 @@ function newInterview() {
   const mine = Object.values(PACK.stories || {}).map(s => `${s.title}: ${s.Result || s.say || ""}`).join("\n");
   openDlg("New job", "Starts with the base answers. Fill in why-us and the kill question after, or let AI draft them from the posting.", `<div class="form">
     ${sec("The job")}<div class="two">${field("m-company", "Company", "")}${field("m-role", "Role title", "")}</div>${reqFields()}
-    ${sec("Draft the bits with AI", "optional")}${ai() ? `<label class="ds-check"><input type="checkbox" id="b-on"> Draft this job's answers from the posting text, my resume and my stories, for me to edit</label>` : `<p class="muted small">Connect AI in Settings to have it draft why-us, the questions and any extra bits from the job description.</p>`}
-    <div id="b-form" hidden class="stack" style="gap:12px;margin-top:8px"><p class="muted small" style="margin:0">Read every bit before you trust it.</p>
+    ${sec("Draft the answers with AI", "optional")}${ai() ? `<label class="ds-check"><input type="checkbox" id="b-on"> Draft this job's answers from the posting text, my resume and my stories, for me to edit</label>` : `<p class="muted small">Connect AI in Settings to have it draft why-us, the questions and any extra answers from the job posting.</p>`}
+    <div id="b-form" hidden class="stack" style="gap:12px;margin-top:8px"><p class="muted small" style="margin:0">Read every answer before you trust it.</p>
       ${field("b-resume", "Your resume", "", "textarea", "paste the text")}${field("b-stories", "Your stories", mine, "textarea", "from Stories; edit what gets sent")}</div></div>`, null, footSave("m-create", "Create"), true);
   wireReq();
   const sync = () => { const on = $("#b-on").checked; $("#b-form").hidden = !on; $("#m-create").innerHTML = `<span class="mi">${on ? "auto_awesome" : "check"}</span> ${on ? "Draft" : "Create"}`; };
@@ -780,7 +809,7 @@ function newInterview() {
     }
     commit(p => {
       p.postings[pid] = P; const err = Core.merge(p).error;
-      if (err && draft) { P.extra = []; P.overrides = {}; if (Core.merge(p).error) P.why_us = blankPosting(company, role).why_us; note = "Drafted, without the new bits: " + err; }  // keep why-us and the questions; the drafted bits broke a rule
+      if (err && draft) { P.extra = []; P.overrides = {}; if (Core.merge(p).error) P.why_us = blankPosting(company, role).why_us; note = "Drafted, without the new answers: " + err; }  // keep why-us and the questions; the drafted bits broke a rule
     }, btn, note) ? store.set("posting", pid) : (btn.disabled = false);
   };
 }
@@ -838,7 +867,7 @@ openRouterReturn();
 // First run: three lines on what this is, then straight into a drill.
 function welcome() {
   const step = (icon, title, text) => `<div class="wstep"><span class="mi fill">${icon}</span><div><b>${title}</b><div class="muted">${text}</div></div></div>`;
-  openDlg("subtext", "Hear what they're asking. Say what you mean.", `<div class="welcome">${step("translate", "Decode", "Every question has a real question under it. Each card shows both.")}${step("mic", "Drill", "Say the bit out loud. It's graded on a number up front, the time, no inside-voice phrases, and the exit line. Three clean passes and it's yours.")}${step("sensors", "Live", "On the call, one light and a feed. Each question that lands brings up its bit.")}${step("work", "Your job and your stories", "This is a sample for a made-up person. Add the job you're interviewing for in Job (the posting, your pay number, your questions) and your own stories in Stories. Everything stays in this browser.")}</div><p class="muted small">Listening needs Chrome or Edge and a microphone you allow. Safari's support is partial.</p>`, null,
+  openDlg("subtext", "Hear what they're asking. Say what you mean.", `<div class="welcome">${step("translate", "Decode", "Every question has a real question under it. Each card shows both.")}${step("mic", "Drill", "Say the answer out loud. It's graded on a number up front, the time, no inside-voice phrases, and the exit line. Three clean passes and it's yours.")}${step("sensors", "Live", "On the call, one light and a feed. Each question that lands brings up its bit.")}${step("work", "Your job and your stories", "This is a sample for a made-up person. Add the job you're interviewing for in Job (the posting, your pay number, your questions) and your own stories in Stories. Everything stays in this browser.")}</div><p class="muted small">Listening needs Chrome or Edge and a microphone you allow. Safari's support is partial.</p>`, null,
     `<button type="button" class="ds-button is-small" id="w-how">How it works</button><span class="spacer"></span><button type="button" class="ds-button is-small is-primary" id="w-go"><span class="mi">mic</span> Start drilling</button>`);
 }
 if (!store.get("seen")) welcome();
