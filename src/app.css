@@ -9,12 +9,13 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
 .ds-button.is-big{min-height:48px;padding:0 20px;font-size:var(--type-size-body)}
 .ds-button.is-stop{border-color:var(--status-critical-text);background:var(--status-critical-text);color:#fff;box-shadow:none}
 .ds-button.is-stop:hover{background:color-mix(in srgb,var(--status-critical-text) 86%,#000);box-shadow:var(--shadow-medium)}
-/* Brand: one color, used for the underscore in the wordmark and the mark. */
-:root{--brand:#ff9500}
-[data-theme="dark"]{--brand:#ff9f0a}
-.wordmark{font-family:var(--font-display);font-weight:700;letter-spacing:-.01em;font-size:18px}
-.wordmark .u{color:var(--brand);font-weight:800}
-.ds-sidebar-mark{color:var(--brand)}
+/* Brand: Decoder. Ink and Paper swap by theme. Signal marks meaning only (the highlight, the 60 s light), never body text. */
+:root{--ink:#15171C;--paper:#F5F3EE;--sig:#EE5019;--brand:var(--sig)}
+[data-theme="dark"]{--ink:#F5F3EE}
+.wordmark{display:flex;align-items:center;color:var(--ink)}
+.wordmark .wm{height:19px;width:auto;display:block}
+.ds-sidebar-mark{background:none}
+.ds-sidebar-mark .dec{width:28px;height:28px;display:block}
 /* Shell */
 .ds-sidebar-foot{gap:var(--space-3)}
 .foot-posting{padding:0 8px}
@@ -111,7 +112,7 @@ b.num{font-weight:700;color:var(--accent-text)}
 .light.idle{font-size:var(--type-size-dense);font-weight:500;letter-spacing:0}
 .light.go{background:var(--status-success);border-color:var(--status-success);color:#fff;box-shadow:0 0 0 8px var(--status-success-tint),0 12px 32px color-mix(in srgb,var(--status-success) 40%,transparent)}
 .light.warn{background:var(--status-review);border-color:var(--status-review);color:#fff;box-shadow:0 0 0 8px var(--status-review-tint),0 12px 32px color-mix(in srgb,var(--status-review) 40%,transparent)}
-.light.over,.light.stop{background:var(--status-critical);border-color:var(--status-critical);color:#fff;box-shadow:0 0 0 8px var(--status-critical-tint),0 12px 32px color-mix(in srgb,var(--status-critical) 45%,transparent)}
+.light.over,.light.stop{background:var(--sig);border-color:var(--sig);color:#fff;box-shadow:0 0 0 8px color-mix(in srgb,var(--sig) 18%,transparent),0 12px 32px color-mix(in srgb,var(--sig) 45%,transparent)}
 .light.stop{animation:flash .35s 4;font-size:26px}
 @keyframes flash{50%{opacity:.35}}
 .feed{display:grid;gap:var(--space-4)}
@@ -178,9 +179,8 @@ q{quotes:"\201C" "\201D"}
 .before .row{margin:10px 0}
 .before .script{font-size:var(--type-size-body);line-height:1.5}
 /* The subtext, the real question under the surface one, wears the brand color everywhere it appears. */
-.real,.cap.real{color:var(--brand)}
-b.real{font-weight:600}
-.lbl .big.real{color:var(--brand)}
+.mi.real{color:var(--sig)}
+b.real,.lbl .big.real,.cap.real{color:var(--text);font-weight:600;box-decoration-break:clone;-webkit-box-decoration-break:clone;background:linear-gradient(transparent 58%,color-mix(in srgb,var(--sig) 30%,transparent) 58%)}
 /* accessibility */
 button.dot{padding:0;border-width:2px;cursor:pointer}
 button.dot:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
@@ -218,7 +218,7 @@ h4.sec .muted{font-weight:400}
 .ds-button.is-icon.is-small{width:34px;padding:0}
 .welcome{display:grid;gap:18px;padding:6px 0}
 .wstep{display:flex;gap:14px;align-items:flex-start}
-.wstep .mi{color:var(--brand);font-size:26px;flex:none;margin-top:2px}
+.wstep .mi{color:var(--accent-text);font-size:26px;flex:none;margin-top:2px}
 .wstep b{display:block;margin-bottom:2px}
 .ds-toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,16px);display:inline-flex;align-items:center;gap:10px;padding:12px 18px;border-radius:var(--radius-pill);color:var(--black-glass-text);font-size:var(--type-size-dense);font-weight:var(--type-weight-semibold);box-shadow:var(--shadow-high);opacity:0;pointer-events:none;transition:opacity var(--motion-reveal),transform var(--motion-reveal);z-index:var(--z-toast)}
 .ds-toast.is-on{opacity:1;transform:translate(-50%,0)}
@@ -231,7 +231,18 @@ h4.sec .muted{font-weight:400}
 .micbtn:active{transform:scale(.96)}
 .ds-button:active{transform:translateY(0) scale(.98)}
 #boot{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--bg);transition:opacity .35s var(--ease)}
-#boot .wordmark{font-size:28px}
+#boot .dec{width:64px;height:64px}
+/* Reading loader: the 2.4 s short decode from the brand sheet. Reduced motion shows the finished mark. */
+.dec.reading .l1,.dec.reading .l2,.dec.reading .l3{transform-box:fill-box;transform-origin:left center}
+.dec.reading .l2{opacity:0}
+.reading .l1{animation:rbr 2.4s infinite}
+.reading .l3{animation:rbr 2.4s .3s infinite}
+.reading .l2{animation:rl2 2.4s infinite}
+.reading .bx{animation:rbx 2.4s infinite}
+@keyframes rbr{0%{transform:scaleX(1);animation-timing-function:ease-in-out}50%{transform:scaleX(.7);animation-timing-function:ease-in-out}100%{transform:scaleX(1)}}
+@keyframes rl2{0%{transform:translateX(-4px);opacity:1;animation-timing-function:cubic-bezier(.65,0,.35,1)}20.833%{transform:translateX(0);opacity:1;animation-timing-function:ease-out}25.833%{transform:translateX(0);opacity:0}58.333%{transform:translateX(0);opacity:0;animation-timing-function:ease-in}62.5%{transform:translateX(0);opacity:1;animation-timing-function:cubic-bezier(.65,0,.35,1)}79.167%{transform:translateX(-4px);opacity:1}100%{transform:translateX(-4px);opacity:1}}
+@keyframes rbx{0%{clip-path:inset(0 100% 0 0);opacity:1;animation-timing-function:cubic-bezier(.65,0,.35,1)}20.833%{clip-path:inset(0 0 0 0);opacity:1}58.333%{clip-path:inset(0 0 0 0);opacity:1;animation-timing-function:cubic-bezier(.65,0,.35,1)}79.167%{clip-path:inset(0 0 0 100%);opacity:1}79.583%{clip-path:inset(0 0 0 100%);opacity:0}99.583%{clip-path:inset(0 100% 0 0);opacity:0}100%{clip-path:inset(0 100% 0 0);opacity:1}}
+@media (prefers-reduced-motion:reduce){.reading .l1,.reading .l2,.reading .l3,.reading .bx{animation:none}}
 #boot.done{opacity:0;pointer-events:none}
 @media (max-width:760px){.ds-modal-surface.is-sheet{max-height:100%;border-radius:var(--radius-card) var(--radius-card) 0 0}.form .two{grid-template-columns:1fr}.irow{flex-wrap:wrap}}
 @media (prefers-reduced-motion:reduce){#view.enter,.verdict,.checks,.two{animation:none}}

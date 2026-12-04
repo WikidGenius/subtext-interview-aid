@@ -1,4 +1,4 @@
-# Sub_text
+<picture><source media="(prefers-color-scheme: dark)" srcset="brand/decoder-horizontal-dark.svg"><img src="brand/decoder-horizontal-light.svg" alt="subtext" width="280"></picture>
 
 Hear what they're asking. Say what you mean.
 
