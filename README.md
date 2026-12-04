@@ -13,7 +13,16 @@ Subtext is an interview rehearsal app. The interviewer asks a question out loud,
 
 ## Screens
 
-**Drill** asks and grades one bit at a time. Go deeper drills the story behind it, and Mock five runs five in a row. **Map** shows every bit by cluster with its status. **Live** is for the call, and Float puts the light over the video call. **Stories** is where you enter and edit your job stories. **Interviews** (sidebar) holds one entry per job, each with its requisition (a link, an uploaded file or the pasted text).
+The sidebar has two groups. Practice:
+
+- **Drill** asks one bit at a time and grades it. The question appears word by word as it's spoken, then what they really mean. Go deeper drills the story behind the bit, and Mock five runs five in a row.
+- **Live** is for the call, with the same layout as Drill: the question as it's heard, what they mean, then what you say. The light sits in a bar pinned to the bottom of the window, and Float puts it over the video call.
+
+Prepare:
+
+- **Map** shows every bit by cluster with its status.
+- **Stories** is where you enter and edit your job stories.
+- **Job** shows the job you're preparing for: the posting (a link, an uploaded file or the pasted text), your pay number, why-us, the kill question, your questions and rapport. It also lists your other jobs, so you can switch between them or add a new one.
 
 ## Your data stays in your browser
 
