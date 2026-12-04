@@ -34,9 +34,11 @@ mark.grab.held{animation:none;background-size:100% 100%}
 .ds-empty-state .ugh{margin:0 auto var(--space-3)}
 @media (prefers-reduced-motion:reduce){mark.grab{animation:none;background-size:100% 100%}}
 .wordmark{display:flex;align-items:center;color:var(--ink)}
-.wordmark .wm{height:19px;width:auto;display:block}
+/* The lockup from the brand sheet: the mark as tall as the wordmark, a third of its height between them. The mark stays centered in the rail column. */
+.wordmark{margin-left:-10px}
+.wordmark .wm{height:23px;width:auto;display:block}
 .ds-sidebar-mark{background:none}
-.ds-sidebar-mark .dec{width:28px;height:28px;display:block}
+.ds-sidebar-mark .dec{width:25px;height:auto;aspect-ratio:44/40;display:block}
 /* Shell */
 .ds-sidebar-foot{gap:var(--space-3)}
 .foot-posting{padding:0 8px}
