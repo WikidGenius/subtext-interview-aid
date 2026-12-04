@@ -25,6 +25,7 @@ t("route: churn", () => assert.equal(C.route("how do you think about churn and r
 t("route: long answers are not questions", () => assert.equal(C.route("yes at brightline I led four customer success managers and when our head of success left I ran the renewals desk too and took net retention from about eighty eight percent to over one hundred and four", bits), null));
 t("route: unrelated short phrase routes nowhere", () => assert.equal(C.route("thanks for your time today", bits), null));
 t("route: a tie routes nowhere", () => assert.equal(C.route("team reports walk through", bits), null));
+t("rank: best first, runners-up after", () => assert.deepEqual(C.rank("you don't have any direct reports, tell me about yourself", bits).map(b => b.id).slice(0, 2), ["team", "intro"]));
 t("followup: detected, short only", () => { const f = ["tell me more", "how did you"]; assert.equal(C.isFollowup("can you tell me more about that", f), true); assert.equal(C.isFollowup("tell me more about the health score and how did you build it and what did the CS team think and did it work at all honestly", f), false); });
 
 t("hitAnchor: number by digits", () => assert.equal(C.hitAnchor("20% to 12.5%", "we cut churn from 20 percent to 12.5 percent"), true));

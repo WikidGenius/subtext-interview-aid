@@ -123,7 +123,7 @@ const editBtn = (kind, id) => `<button type="button" class="ds-button is-small" 
 const showBit = id => { const b = bitById[id]; openDlg(b.title, clName(b.cluster), bitBody(b), b.drill === false ? null : id, b.drill === false ? "" : editBtn("bit", id)); };
 const closeBit = () => dlg.close();
 $("#bit-close").onclick = closeBit; dlg.onclick = e => { if (e.target === dlg) closeBit(); };
-$("#bit-foot").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.id === "bit-drill") { closeBit(); tab = "Drill"; drill.next(dlgBit.id); render(); } else if (b.id === "bit-cancel") closeBit(); else if (b.dataset.edit === "bit") editBit(b.dataset.id); else if (b.dataset.edit === "posting") editPosting(); else if (b.id === "m-new") newInterview(); else if (b.id === "w-go") { store.set("seen", 1); closeBit(); tab = "Drill"; render(); } else if (b.id === "w-how") { store.set("seen", 1); showHow(); } };
+$("#bit-foot").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.id === "bit-drill") { closeBit(); tab = "Drill"; drill.next(dlgBit.id); render(); } else if (b.id === "bit-cancel") closeBit(); else if (b.dataset.edit === "bit") editBit(b.dataset.id); else if (b.dataset.edit === "posting") editPosting(); else if (b.id === "m-new") newInterview(); else if (b.id === "w-go") { store.set("seen", 1); closeBit(); tab = "Drill"; render(); } else if (b.id === "w-how") { store.set("seen", 1); showHow(); } else if (b.dataset.output) { store.set("output", b.dataset.output); closeBit(); paintHear(); const f = afterOutput; afterOutput = null; if (f) f(); } };
 $("#bit-body").addEventListener("click", e => {
   const s = e.target.closest("[data-story]"); if (s) { closeBit(); tab = "Drill"; drill.next(dlgBit ? dlgBit.id : drill.bit && drill.bit.id); drill.deeper(s.dataset.story); render(); return; }
   const ed = e.target.closest("[data-edit]"); if (ed) { if (ed.dataset.edit === "story") editStory(ed.dataset.id); else if (ed.dataset.edit === "bit") editBit(ed.dataset.id); else if (ed.dataset.edit === "posting") editPosting(); }
@@ -498,7 +498,7 @@ function showRapport(i) {
 const live = {
   on: false, answering: 0, rec: null, t0: 0, lastHeard: 0, text: "", heard: "", timer: null, stopUntil: 0, cue: null, restart: null, turns: [], report: "", feed: [], shown: 0,
   start() {
-    if (!SR || this.on) return; this.on = true; this.answering = 0; this.t0 = 0; this.text = ""; this.heard = ""; this.turns = []; this.report = ""; this.cue = null; this.feed = []; this.shown = 0; this.painted = ""; this.reported = null;
+    if (!SR || this.on) return; this.on = true; this.answering = 0; this.theirs = ""; this.t0 = 0; this.text = ""; this.heard = ""; this.turns = []; this.report = ""; this.cue = null; this.feed = []; this.shown = 0; this.painted = ""; this.reported = null;
     const n = $("#now"), e = $("#earlier"); if (n) n.innerHTML = beforeCall(); if (e) e.innerHTML = "";
     holdMic();
     // Recognition ends on its own every so often; re-arm it, but not while the tab is hidden, and not forever if it dies at once (five quick ends = give up).
@@ -515,27 +515,55 @@ const live = {
     // One card per question. While the question is being asked, the card captions it (and re-matches on the whole question, so it lands on the right answer).
     // The first pause ends the question and starts your turn: no new cards for at least 8 seconds, and then only after you pause, so your own answer can't start one.
     // ponytail: the mic can't tell who's talking. A question asked with no pause after your answer waits for your next pause; a pause-free run-on answer can leak into the caption.
-    const gap = now - this.lastHeard, last = this.feed[this.feed.length - 1];
-    if (last && last.open && (gap > 1000 || now - last.at > 6000)) { last.open = false; this.answering = now; }
-    if (this.answering && gap > 1200 && now - this.answering > 8000) this.answering = 0;
+    // With Hear the call on, questions come only from the call's audio (live.their), and the mic only drives the light.
+    const mic = !hearCall.on, gap = now - this.lastHeard, last = this.feed[this.feed.length - 1];
+    if (mic && last && last.open && (gap > 1000 || now - last.at > 6000)) { this.close(last); this.answering = now; }
+    if (this.answering && (!mic || gap > 1200 && now - this.answering > 8000)) this.answering = 0;
     if (!this.t0 || now - this.lastHeard > 2500) { this.endTurn(); this.t0 = now; }
     this.lastHeard = now;
     const fresh = finals.join(" ") + " " + interim;
     if (BANNED.some(b => b.re.test(fresh))) this.stopUntil = now + 2500;
     const open = () => { const x = this.feed[this.feed.length - 1]; return x && x.open ? x : null; };
-    for (const f of finals) { this.text += " " + f; if (!open() && !this.answering) this.route(f); }
-    if (interim && !open() && !this.answering) this.route(interim);
-    const top = open(); if (top) { top.q = (this.text + " " + interim).trim().split(/\s+/).slice(-25).join(" ");
+    for (const f of finals) { this.text += " " + f; if (mic && !open() && !this.answering) this.route(f); }
+    if (mic && interim && !open() && !this.answering) this.route(interim);
+    const top = mic && open(); if (top) { top.q = (this.text + " " + interim).trim().split(/\s+/).slice(-25).join(" ");
       const b = !top.story && Core.route(top.q, drillable); if (b && b.id !== top.bit.id) { top.bit = this.cue = b; top.rebuild = true; } }
     this.heard = said.split(/\s+/).slice(-12).join(" ");
   },
   // Core.route: word overlap with the bit's questions and keys, so "tell me a bit about yourself" still lands on the intro.
   route(f) {
     // A follow-up on the current card: add the story behind it (next proof ID each time), instead of a new bit.
-    if (this.cue && Core.isFollowup(f, FOLLOW)) { const ids = this.cue.proof.filter(x => STORY[x]); if (ids.length) { const n = this.feed.filter(x => x.story && x.bit.id === this.cue.id).length; const sid = ids[n % ids.length]; const last = this.feed[this.feed.length - 1]; if (!(last && last.story === sid)) this.feed.push({ bit: this.cue, story: sid, at: Date.now(), open: true, q: "" }); return; } }
+    if (this.cue && Core.isFollowup(f, FOLLOW)) { const ids = this.cue.proof.filter(x => STORY[x]); if (ids.length) { const n = this.feed.filter(x => x.story && x.bit.id === this.cue.id).length; const sid = ids[n % ids.length]; const last = this.feed[this.feed.length - 1]; if (!(last && last.story === sid)) this.add({ bit: this.cue, story: sid }); return; } }
     const best = Core.route(f, drillable); if (!best) return;
     if (this.cue && this.cue.id === best.id) return;  // the same question still streaming in: keep the card that's up
-    this.cue = best; this.feed.push({ bit: best, at: Date.now(), open: true, q: "" });
+    this.add({ bit: best });
+  },
+  add(o) { const item = Object.assign({ at: Date.now(), open: true, q: "", alts: [] }, o); if (!o.story) this.cue = o.bit; this.feed.push(item); return item; },
+  // A question ends: lock its caption and offer the two runners-up, in case it landed on the wrong answer.
+  close(item) { item.open = false; item.alts = item.story ? [] : Core.rank(item.q, drillable).filter(b => b.id !== item.bit.id).slice(0, 2); item.altsDirty = true; },
+  // "Not it?": swap the card to a runner-up. The one it was becomes a runner-up.
+  swap(btn) {
+    const d = btn.closest(".feeditem"), item = this.feed.find(x => x.el === d), b = bitById[btn.dataset.alt]; if (!item || !b) return;
+    item.alts = [item.bit, ...item.alts.filter(x => x.id !== b.id)].slice(0, 2); item.bit = b; item.story = null;
+    if (item === this.feed[this.feed.length - 1]) { this.cue = b; pipShow(d); }
+    d.innerHTML = cardHtml(item); item.qShown = item.q;
+  },
+  // N, or the New question button: they've asked something new. Ends your turn and tries the last words heard; otherwise the next question gets the card.
+  newQuestion() {
+    if (!this.on) return; const last = this.feed[this.feed.length - 1]; if (last && last.open) this.close(last);
+    this.answering = 0; this.cue = null;
+    const best = !hearCall.on && Core.route(this.heard, drillable);
+    if (best) this.add({ bit: best, q: this.heard }); else toast("Listening for the next question", "info");
+    this.painted = ""; this.paint();
+  },
+  // What the interviewer said, from the call's own audio (Hear the call). Interim text captions the open card; the final text locks it.
+  their(text, final) {
+    if (!this.on || /^\s*[\[(*]/.test(text) || Core.words(text).length < 2) return;  // [BLANK_AUDIO], (music), a lone "you"
+    this.theirs = text.split(/\s+/).slice(-12).join(" ");
+    const last = this.feed[this.feed.length - 1], open = last && last.open && last.their ? last : null;
+    if (open) { open.q = text; const b = !open.story && Core.route(text, drillable); if (b && b.id !== open.bit.id) { open.bit = this.cue = b; open.rebuild = true; } }
+    else { const n = this.feed.length; this.route(text); if (this.feed.length > n) Object.assign(this.feed[n], { their: true, q: text }); }
+    const top = this.feed[this.feed.length - 1]; if (final && top && top.their && top.open) this.close(top);
   },
   paint() {
     const el = $("#light"); if (!el) return;
@@ -544,13 +572,13 @@ const live = {
     if (now < this.stopUntil) { cls = "stop"; txt = "STOP"; }
     else if (talking) { cls = s > S.overAt ? "over" : s > S.warnAt ? "warn" : "go"; txt = s.toFixed(0); }
     // Write to the DOM only when something changed: this runs every 150ms for the length of a call.
-    const key = cls + "|" + txt + "|" + this.on + "|" + this.heard + "|" + micError + "|" + !!this.answering;
+    const key = cls + "|" + txt + "|" + this.on + "|" + this.heard + "|" + micError + "|" + !!this.answering + "|" + this.theirs;
     if (key !== this.painted) { this.painted = key;
       el.className = "light " + cls; el.textContent = txt;
       announce(cls === "stop" ? "Stop. Inside voice." : cls === "over" ? "Over time." : cls === "warn" ? "Forty seconds." : cls === "idle" && this.on ? "Listening." : "");
       const mb = $("#mic-banner"); if (mb) mb.innerHTML = micBanner();
       const b = $("#l-toggle"); if (b) { b.innerHTML = this.on ? `<span class="mi">stop</span> Stop` : `<span class="mi">mic</span> Start`; b.className = "ds-button is-big " + (this.on ? "is-stop" : "is-primary"); }
-      const h = $("#heard"); if (h) h.textContent = !this.on ? "" : this.answering ? "Your turn. Listening for the next question after you pause." : this.heard ? "Heard: " + this.heard : "Listening for a question";
+      const h = $("#heard"); if (h) h.textContent = !this.on ? "" : hearCall.on ? (this.theirs ? "They said: " + this.theirs : "Listening to the call") : this.answering ? "Your turn. Listening for the next question after you pause." : this.heard ? "Heard: " + this.heard : "Listening for a question";
       pipPaint(cls, txt, this.on ? this.heard : "");
     }
     // The newest question sits where Drill's question sits, above the light. The one it replaces moves to the top of Earlier, kept for the record.
@@ -560,6 +588,7 @@ const live = {
     const top = this.feed[this.feed.length - 1];
     if (top && top.el && top.rebuild) { top.rebuild = false; top.el.innerHTML = cardHtml(top); top.qShown = top.q; pipShow(top.el); }
     else if (top && top.el && top.qShown !== top.q) { top.qShown = top.q; top.el.querySelector(".q").textContent = top.q; pipShow(top.el); }
+    if (top && top.el && top.altsDirty) { top.altsDirty = false; top.el.querySelector(".alts").outerHTML = altsHtml(top); }
     const e = $("#feed-empty"); if (e && e.hidden !== this.feed.length > 0) e.hidden = this.feed.length > 0;
     const r = $("#l-score"); if (r && this.reported !== this.report) { this.reported = this.report; r.innerHTML = this.report; if (this.report) r.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "end" }); }
   },
@@ -574,11 +603,12 @@ const live = {
     });
   },
 };
+const altsHtml = item => `<div class="alts">${item.alts && item.alts.length ? `<span class="muted">Not it?</span>${item.alts.map(b => `<button type="button" class="ds-button is-small" data-alt="${b.id}">${esc(b.title)}</button>`).join("")}` : ""}</div>`;
 function cardHtml(item) {
   const t = item.story ? storyOf(item.story) : item.bit, s = item.story && STORY[item.story], behind = STORY[(t.proof || []).find(x => STORY[x])];
   // Drill's layout: what they asked, then what they mean, then what you say.
   return `<div class="ask"><div class="pill-row"><span class="muted">${esc(item.bit.title)}${s ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(s.title)}` : ""}</span></div>
-    <div class="display q">${esc(item.q || "")}</div>${decode(t.real, "live")}</div>
+    <div class="display q">${esc(item.q || "")}</div>${altsHtml(item)}${decode(t.real, "live")}</div>
     <div class="ds-card say"><p class="cap">${s ? "Tell the story" : "Say"}</p><div class="opener${s ? " story" : ""}">${mark(t.opener)}</div>${t.body ? `<div class="then">${mark(t.body)}</div>` : ""}${strip(t)}${t.truth ? `<div class="truth">${esc(t.truth)}</div>` : ""}${!s && behind ? `<div class="behind"><span class="cap">If they say "tell me more"</span><div><b>${esc(behind.title)}</b>: ${esc(behind.db.Result || Core.plain(behind.say).split(/(?<=\.)\s/)[0])}</div></div>` : ""}${t.id === "close" ? `<ol class="qs">${POST.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}</div>`;
 }
 // Floating window (document picture-in-picture, Edge and Chrome): the light and the newest card over the video call.
@@ -596,11 +626,70 @@ async function floatLive() {
 }
 function pipPaint(cls, txt, heard) { if (!pipWin) return; const l = pipWin.document.getElementById("pip-light"); if (l) { l.className = "light " + cls; l.textContent = txt; } const h = pipWin.document.getElementById("pip-heard"); if (h) h.textContent = heard ? "Heard: " + heard : ""; }
 function pipShow(cardEl) { if (!pipWin) return; const c = pipWin.document.getElementById("pip-card"); if (c) { c.innerHTML = cardEl.innerHTML; c.scrollTop = 0; } }
+// ---------- Hear the call: the interviewer's audio from the shared call tab, transcribed on this computer (src/hear-worker.js). ----------
+// Questions then come only from them, so your own answer can't start a card. The model downloads once; the audio never leaves this machine.
+let afterOutput = null;
+function chooseOutput(then) {
+  afterOutput = then;
+  openDlg("How will you hear the interviewer?", "Asked once. Change it in Settings.", `<p>On speakers, the mic hears both of you, so their questions bring up cards.</p><p>On headphones, the mic hears only you. For question cards, turn on Hear the call and share the call's tab. The light and the timer work either way.</p>`, null,
+    `<span class="spacer"></span><button type="button" class="ds-button is-small" data-output="headphones"><span class="mi">headphones</span> Headphones</button><button type="button" class="ds-button is-small is-primary" data-output="speakers"><span class="mi">volume_up</span> Speakers</button>`);
+}
+const hearCall = {
+  on: false, worker: null, ready: false, stream: null, ctx: null, buf: [], speaking: false, quiet: 0, busy: false, sent: 0, id: 0, status: "",
+  async start() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return toast("This browser can't share a tab's audio. Use Chrome or Edge on a computer.", "critical");
+    if (!store.get("hearseen") && !await ask("Share the call's tab", "Pick the tab your call is in (Meet, Zoom or Teams in the browser) and keep \"Also share tab audio\" on. For the Zoom or Teams app, pick Entire screen and turn on \"Also share system audio\". Only the sound is used, and it's transcribed on this computer. The first time, a speech model of about 100 MB downloads.", "Choose the tab")) return;
+    store.set("hearseen", 1);
+    let s; try { s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, systemAudio: "include", selfBrowserSurface: "exclude" }); } catch (e) { return; }
+    const track = s.getAudioTracks()[0];
+    if (!track) { s.getTracks().forEach(x => x.stop()); return toast("No sound came through. Share again and keep \"Also share tab audio\" on.", "critical"); }
+    this.stream = s; this.on = true; track.onended = () => this.stop();
+    if (!this.worker) {
+      this.worker = new Worker("src/hear-worker.js", { type: "module" }); this.status = "Getting the speech model ready";
+      this.worker.onmessage = e => this.msg(e.data);
+      this.worker.onerror = () => { this.status = "The speech model didn't load. Check the connection, then try again."; this.worker = null; this.stop(); };
+      this.worker.postMessage({ type: "load" });
+    }
+    this.ctx = new AudioContext({ sampleRate: 16000 });
+    const src = this.ctx.createMediaStreamSource(new MediaStream([track])), node = this.ctx.createScriptProcessor(2048, 1, 1), mute = this.ctx.createGain();
+    mute.gain.value = 0; node.onaudioprocess = e => this.frame(e.inputBuffer.getChannelData(0));
+    src.connect(node); node.connect(mute); mute.connect(this.ctx.destination);  // the processor only runs when it reaches the speakers; the gain keeps it silent
+    paintHear();
+  },
+  stop() { this.on = false; if (this.stream) this.stream.getTracks().forEach(x => x.stop()); this.stream = null; if (this.ctx) this.ctx.close(); this.ctx = null; this.buf = []; this.speaking = false; if (this.ready) this.status = ""; paintHear(); },
+  // ponytail: a loudness gate, not a voice detector. Music or a noisy room in the call can hold it open; the 12-second cap cuts it.
+  frame(x) {
+    let e = 0; for (let i = 0; i < x.length; i++) e += x[i] * x[i];
+    const now = Date.now(); if (Math.sqrt(e / x.length) > 0.01) { if (!this.speaking) { this.speaking = true; this.buf = []; } this.quiet = now; }
+    if (!this.speaking) return;
+    this.buf.push(new Float32Array(x)); const secs = this.buf.length * x.length / 16000;
+    if (now - this.quiet > 700 || secs > 12) { this.send(true); this.speaking = false; }
+    else if (secs > 1 && !this.busy && now - this.sent > 1200) this.send(false);  // a caption while they're still talking
+  },
+  send(final) {
+    if (!this.ready || !this.buf.length) return;
+    const a = new Float32Array(this.buf.reduce((n, b) => n + b.length, 0)); let o = 0; for (const b of this.buf) { a.set(b, o); o += b.length; }
+    this.busy = true; this.sent = Date.now(); this.worker.postMessage({ type: "audio", id: ++this.id, audio: a, final }, [a.buffer]);
+  },
+  msg(m) {
+    if (m.type === "progress") this.status = `Downloading the speech model, ${Math.round(100 * m.loaded / m.total)}%`;
+    else if (m.type === "ready") { this.ready = true; this.status = ""; }
+    else if (m.type === "text") { if (m.id === this.id) this.busy = false; live.their(m.text, m.final); return; }
+    else if (m.type === "error") { this.busy = false; if (!this.ready) { this.status = "The speech model didn't load. Check the connection, then try again."; this.worker.terminate(); this.worker = null; this.stop(); } }
+    paintHear();
+  },
+};
+function paintHear() {
+  const b = $("#l-hear"); if (b) { b.classList.toggle("is-on", hearCall.on); b.innerHTML = `<span class="mi">${hearCall.on ? "hearing" : "headphones"}</span> ${hearCall.on ? "Hearing the call" : "Hear the call"}`; }
+  const s = $("#hear-status"); if (s) s.textContent = hearCall.status;
+  const c = $("#call-banner"); if (c) c.innerHTML = store.get("output") === "headphones" && !hearCall.on ? `<div class="ds-card banner"><div class="row" style="align-items:center"><span class="mi">headphones</span><div class="body">With headphones, the mic can't hear the interviewer, so questions won't bring up cards. Turn on Hear the call. The light and the timer work either way.</div><button type="button" class="ds-button is-small is-primary" data-hear="1">Hear the call</button></div></div>` : "";
+}
 function liveView() {
   // Drill's layout, mirrored: the question and its decode on top, the light where Drill's mic is, the earlier questions below.
-  return `<div class="page">${pageHead("Live", `<button type="button" class="ds-button is-small${pipWin ? " is-on" : ""}" id="l-float" title="Float the light and the newest card over the video call"><span class="mi">picture_in_picture_alt</span> Float</button>`)}${noMic()}<div id="mic-banner">${micBanner()}</div>
+  return `<div class="page">${pageHead("Live", `<button type="button" class="ds-button is-small" id="l-hear" title="Share the call's tab so Live hears the interviewer directly. Transcribed on this computer."></button><button type="button" class="ds-button is-small${pipWin ? " is-on" : ""}" id="l-float" title="Float the light and the newest card over the video call"><span class="mi">picture_in_picture_alt</span> Float</button>`)}${noMic()}<div id="mic-banner">${micBanner()}</div><div id="call-banner"></div>
     <div class="stack"><div id="now">${beforeCall()}</div>
-    <div class="ds-card livecard"><div class="light idle" id="light">Off</div><div class="livemid"><div class="heard" id="heard"></div><p class="hint">Exit line: ${esc(DATA.exit)}</p></div>
+    <div class="ds-card livecard"><div class="light idle" id="light">Off</div><div class="livemid"><div class="heard" id="heard"></div><p class="hint">Exit line: ${esc(DATA.exit)}</p><p class="hint" id="hear-status" role="status"></p></div>
+      <button type="button" class="ds-button" id="l-new" title="They asked a new question. Shortcut: N"><span class="mi">add_comment</span> New question</button>
       <button type="button" class="ds-button is-big is-primary" id="l-toggle"><span class="mi">mic</span> Start</button></div>
     <div id="l-score" class="session"></div>
     <div id="earlier-wrap" hidden><h4 class="sec">Earlier on this call</h4><div class="feed" id="earlier"></div></div></div></div>`;
@@ -650,7 +739,8 @@ const HOW = ["An answer is 30 to 45 seconds: an opener with a number, two or thr
   "Drill each answer out loud until it has three clean passes. Clean means a number in the opener, under the time limit, no inside-voice phrases, and ending on the exit line.",
   "Start on Easy, with what they mean and a hint showing. Then Medium, with what they mean only. Then Hard, with just the question, the way the real call feels.",
   "On the call, Live shows the question as it's heard, what they mean, and your answer. The light turns amber at 40 seconds, red at 60, and shows STOP on an inside-voice phrase.",
-  "Live goes quiet while you answer. A new question gets its card after you pause.",
+  "Live goes quiet while you answer. A new question gets its card after you pause. If a card is wrong, tap one of the two under the question. Press N when they ask something new.",
+  "With headphones, turn on Hear the call and share the call's tab. Live then hears the interviewer directly, transcribed on this computer.",
   "Two lines work on any question: the exit line, and \"Do you want the two-sentence version or the story?\" If they cut in: \"Let me stop there.\"",
   "Every answer has a job story behind it. Go deeper drills the story. In Live, \"tell me more\" brings it up.",
   "A soft spot gets a true line. Say it once, plainly, then move on.",
@@ -658,7 +748,7 @@ const HOW = ["An answer is 30 to 45 seconds: an opener with a number, two or thr
   "Speech stays on this machine except for the browser's own transcription. Nothing is stored but your progress."];
 const showHow = () => openDlg("How this works", "Subtext", `<div class="how">${HOW.map(h => `<div class="row"><span class="mi">arrow_right</span><div class="body">${esc(h)}</div></div>`).join("")}</div>`, null);
 // ---------- Settings and keyboard help ----------
-const KEYS = [["1 to 5", "Drill, Live, Map, Stories, Job"], ["Space", "Drill: answer, end, or go again"], ["Enter", "Drill: next question"], ["P", "Drill: peek"], ["Esc", "Stop a mock, close a dialog"], ["?", "This list"]];
+const KEYS = [["1 to 5", "Drill, Live, Map, Stories, Job"], ["Space", "Drill: answer, end, or go again"], ["Enter", "Drill: next question"], ["P", "Drill: peek"], ["N", "Live: they asked a new question"], ["Esc", "Stop a mock, close a dialog"], ["?", "This list"]];
 const showKeys = () => openDlg("Keyboard", "Subtext", `<div class="keys">${KEYS.map(([k, w]) => `<div class="row" style="align-items:center"><kbd>${k}</kbd><div class="body">${w}</div></div>`).join("")}</div>`, null);
 function aiSettings() {
   const a = ai(), sel = `<select class="ds-select" id="s-prov">${Object.entries(PROVIDER).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>`;
@@ -676,6 +766,7 @@ function showSettings(msg, tone = "success") {
     ${sec("Interviewer")}<div class="ds-field"><label class="ds-field-label" for="s-voice">Voice</label><select class="ds-select" id="s-voice"><option value="">Best available</option>${voices.map(v => opt(v, S.voice)).join("")}</select>${voices.length ? "" : `<span class="muted" style="font-size:var(--type-size-caption)">No voices listed yet; the browser loads them after the first spoken question.</span>`}</div>
     ${num("s-rate", "Speed", S.rate, "1 is normal")}
     ${sec("Time")}<div class="two">${num("s-bit", "Answer limit", S.bitMax, "seconds")}${num("s-story", "Story limit", S.storyMax, "seconds")}</div><div class="two">${num("s-warn", "Live amber at", S.warnAt, "seconds")}${num("s-over", "Live red at", S.overAt, "seconds")}</div>
+    ${sec("Live", "how you hear the interviewer")}<div class="ds-field"><label class="ds-field-label" for="s-output">On calls I use</label><select class="ds-select" id="s-output">${[["", "Not set yet"], ["speakers", "Speakers"], ["headphones", "Headphones"]].map(([v, l]) => `<option value="${v}" ${(store.get("output") || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     ${sec("Grading")}<label class="ds-check"><input type="checkbox" id="s-strict" ${S.strict ? "checked" : ""}> Key phrases need the exact words <span class="muted">(off: most of them)</span></label>
     ${sec("Look")}<div class="ds-segmented">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button type="button" data-theme="${v}" aria-pressed="${(store.get("theme") || "auto") === v}">${l}</button>`).join("")}</div>
     ${sec("AI", "optional, your own account")}${aiSettings()}
@@ -696,7 +787,7 @@ function showSettings(msg, tone = "success") {
   if ($("#s-ai-off")) $("#s-ai-off").onclick = () => { localStorage.removeItem("rh.ai"); showSettings("Disconnected"); };
   $("#s-save").onclick = () => {
     const key = $("#s-key") && $("#s-key").value.trim(), model = $("#s-model").value.trim(), cur = store.get("ai");
-    if (key) store.set("ai", { provider: $("#s-prov").value, key, model }); else if (cur) store.set("ai", Object.assign(cur, { model })); Object.assign(S, { voice: $("#s-voice").value, rate: +$("#s-rate").value || 1, bitMax: +$("#s-bit").value || 45, storyMax: +$("#s-story").value || 75, warnAt: +$("#s-warn").value || 40, overAt: +$("#s-over").value || 60, strict: $("#s-strict").checked }); store.set("settings", S); closeBit(); toast("Settings saved"); };
+    if (key) store.set("ai", { provider: $("#s-prov").value, key, model }); else if (cur) store.set("ai", Object.assign(cur, { model })); Object.assign(S, { voice: $("#s-voice").value, rate: +$("#s-rate").value || 1, bitMax: +$("#s-bit").value || 45, storyMax: +$("#s-story").value || 75, warnAt: +$("#s-warn").value || 40, overAt: +$("#s-over").value || 60, strict: $("#s-strict").checked }); store.set("output", $("#s-output").value || null); store.set("settings", S); closeBit(); toast("Settings saved"); };
   $("#s-reset").onclick = () => { Object.assign(S, DEFAULTS); store.set("settings", S); showSettings("Back to the defaults"); };
   $("#s-keys").onclick = showKeys;
   dlg.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { store.set("theme", b.dataset.theme); applyTheme(); showSettings(); });
@@ -712,8 +803,9 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && li
 function render() {
   live.painted = ""; live.reported = null;
   if (tab !== "Live" && live.on) live.stop();
+  if (tab !== "Live" && hearCall.on) hearCall.stop();
   if (tab !== "Drill") drill.stop();
-  const v = $("#view"); v.innerHTML = { Drill: drillView, Map: mapView, Live: liveView, Stories: storiesView, Job: jobView }[tab](); v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter");
+  const v = $("#view"); v.innerHTML = { Drill: drillView, Map: mapView, Live: liveView, Stories: storiesView, Job: jobView }[tab](); if (tab === "Live") paintHear(); v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter");
   const navBtn = t => `<button type="button" class="ds-nav-item" ${t.id === tab ? 'aria-current="page"' : ""} data-tab="${t.id}" title="${t.id}"><span class="mi${t.id === tab ? " fill" : ""}">${t.icon}</span><span class="ds-nav-label">${t.id}</span></button>`;
   $("#nav").innerHTML = ["Practice", "Prepare"].map(g => `<div class="ds-nav-section"><div class="ds-nav-section-label">${g}</div>${TABS.filter(t => t.group === g).map(navBtn).join("")}</div>`).join("");
   shell.classList.remove("is-drawer-open"); $("#main").scrollTop = 0; header();
@@ -734,7 +826,9 @@ $("#view").onclick = e => {
   else if (id === "l-float") floatLive();
   else if (id === "l-notes") { navigator.clipboard.writeText(notesText()).then(() => toast("Notes copied"), () => toast("Couldn't copy", "critical")); }
   else if (id === "m-newbit") editBit(null, true); else if (id === "m-req") { tab = "Job"; render(); } else if (id === "m-new") newInterview(); else if (id === "st-new") editStory();
-  else if (id === "l-toggle") { live.on ? live.stop() : live.start(); }
+  else if (id === "l-toggle") { if (live.on) live.stop(); else if (!store.get("output")) chooseOutput(() => live.start()); else live.start(); }
+  else if (id === "l-new") live.newQuestion(); else if (id === "l-hear" || e.target.closest("[data-hear]")) { hearCall.on ? hearCall.stop() : hearCall.start(); }
+  else if (e.target.closest("[data-alt]")) live.swap(e.target.closest("[data-alt]"));
 };
 document.addEventListener("keydown", e => {
   if (document.querySelector("dialog[open]") || ["TEXTAREA", "INPUT", "SELECT"].includes(e.target.tagName) || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -744,6 +838,7 @@ document.addEventListener("keydown", e => {
     if (e.key === "Escape" && drill.mock) drill.endMock();
     if ((e.key === "p" || e.key === "P") && !drill.mock && (drill.phase === "ask" || drill.phase === "graded")) peek();
   }
+  if (tab === "Live" && (e.key === "n" || e.key === "N")) live.newQuestion();
   if (/^[1-5]$/.test(e.key)) { tab = TABS[+e.key - 1].id; render(); }
   if (e.key === "?") showKeys();
 });

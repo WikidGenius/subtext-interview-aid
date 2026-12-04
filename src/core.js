@@ -44,12 +44,16 @@ const Core = (() => {
   const STOP = new Set("a an the and or of to in on at for with about me my you your your's yours i we it is are do does did have has had would could can tell us this that what how why when where like bit little some any more so be been was were there here into from as if".split(" "));
   const bagOf = b => new Set([...(b.asks || []), ...(b.keys || []), b.title || ""].join(" ").toLowerCase().replace(/[^a-z0-9%$ ]/g, " ").split(/\s+/).filter(x => x.length > 2 && !STOP.has(x)));
   const isFollowup = (t, follow) => { const n = t.toLowerCase().replace(/[^a-z0-9%$' ]/g, " ").replace(/\s+/g, " ").trim(); return words(n).length <= 12 && follow.some(k => n.includes(k)); };
-  function route(utterance, bits) {
-    const w = words(String(utterance).toLowerCase().replace(/[^a-z0-9%$' ]/g, " ")); if (w.length > 25 || w.length < 3) return null;  // questions are short; answers are long
-    const t = w.join(" "); let best = null, bestN = 0, second = 0;
-    for (const b of bits) { const bag = b.bag || (b.bag = bagOf(b)); const n = w.filter(x => bag.has(x)).length + 3 * (b.keys || []).filter(k => t.includes(k)).length; if (n > bestN) { second = bestN; best = b; bestN = n; } else if (n > second) second = n; }
-    return best && bestN >= 2 && bestN > second ? best : null;  // two overlapping words, or one key phrase (worth 3); never a lone common word
+  // Every answer that scores at least 2 (two overlapping words, or one key phrase worth 3), best first. Never a lone common word.
+  function scores(utterance, bits) {
+    const w = words(String(utterance).toLowerCase().replace(/[^a-z0-9%$' ]/g, " ")); if (w.length > 25 || w.length < 3) return [];  // questions are short; answers are long
+    const t = w.join(" ");
+    return bits.map(b => { const bag = b.bag || (b.bag = bagOf(b)); return { b, n: w.filter(x => bag.has(x)).length + 3 * (b.keys || []).filter(k => t.includes(k)).length }; }).filter(x => x.n >= 2).sort((x, y) => y.n - x.n);
   }
+  // The answer a question lands on: the clear winner, or nothing on a tie.
+  const route = (utterance, bits) => { const s = scores(utterance, bits); return s.length && !(s[1] && s[1].n === s[0].n) ? s[0].b : null; };
+  // The runners-up, for the "Or" buttons on a Live card.
+  const rank = (utterance, bits) => scores(utterance, bits).map(x => x.b);
 
   // Session review: turns longer than 15 words count as answers (the mic can't tell who's talking).
   function summary(turns, banned, limit = 45) {
@@ -116,6 +120,6 @@ const Core = (() => {
     } catch (e) { return { error: e.message }; }
   }
 
-  return { esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, summary, saidAfter, storyNumbers, merge };
+  return { esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, summary, saidAfter, storyNumbers, merge };
 })();
 if (typeof module !== "undefined") module.exports = Core;
