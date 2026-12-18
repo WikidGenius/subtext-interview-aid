@@ -144,6 +144,8 @@ b.num{font-weight:700;color:var(--accent-text)}
 .anchors .ds-pill.miss{color:var(--status-critical-text);background:var(--status-critical-tint);text-decoration:line-through;text-decoration-color:color-mix(in srgb,currentColor 50%,transparent)}
 .cover{margin-top:var(--space-3);color:var(--status-critical-text);font-size:var(--type-size-dense);font-weight:var(--type-weight-semibold)}
 .cover.ok{color:var(--status-success-text)}
+.item small:has(.long){white-space:normal;color:var(--status-critical-text)}
+.fromcall{display:flex;align-items:center;gap:var(--space-2);margin-top:var(--space-3);color:var(--muted);font-size:var(--type-size-dense)}
 .truth{color:var(--muted);font-style:italic}
 .lbl .truth{color:var(--text);font-style:italic}
 ol.qs{margin:var(--space-3) 0 0;padding-left:22px;font-size:var(--type-size-heading);line-height:1.5}

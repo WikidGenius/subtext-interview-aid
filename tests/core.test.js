@@ -133,5 +133,13 @@ t("tracker: nothing comes up while they answer your questions, until they ask yo
   assert.equal(k.their("I need somebody who has managed people and run a team, a real people manager.", 1e6), null); assert.equal(cue(k.their("What are you looking for in terms of salary?", 2e6)), "comp:question"); });
 t("tracker: a question cut across two chunks still lands", () => { const k = trk(); assert.equal(k.their("Okay. Good to know. So why are you"), null); assert.equal(cue(k.their("leaving Brightline? Just curious.")), "leave:question"); });
 t("tracker: the company's name as a speech model hears it lands on why us", () => { assert.equal(cue(C.tracker([{ id: "whyus", title: "Why us", asks: ["Why this company?"], keys: ["why us"] }, { id: "comp", title: "Salary", asks: ["What are your salary requirements?"], keys: ["salary"] }], { company: "Brightline" }).their("I wanted to verify you used bright line before.")), "whyus:question"); });
+t("tracker: a two-word why question lands on why us", () => { for (const q of ["Why Lumen Health?", "So, why Lumen?", "Why us?", "And why this role?"]) assert.equal(cue(trk().their(q)), "whyus:question", q);
+  for (const q of ["Why not.", "Why is that?", "Why did the number move so much last year?"]) assert.equal(trk().their(q), null, q); });
+t("review: a card with no answer or a missed key phrase goes to Drill, a clean one doesn't", () => { const b = id => ({ id, opener: "I cut churn to *8%*.", body: "" }), feed = [{ at: 0, bit: b("a") }, { at: 10, bit: b("b") }, { at: 20, bit: b("c") }, { at: 30, bit: null, story: "S1" }];
+  const r = C.review(feed, [{ at: 1, text: "I cut churn to 8% last year" }, { at: 11, text: "we did a lot of things" }], i => i.bit || { opener: "" });
+  assert.deepEqual(r, [{ id: "b", miss: ["8%"], none: false }, { id: "c", miss: [], none: true }]); });
+t("review: a strong opener with half the rest isn't a miss", () => { const bit = { id: "a", opener: "I cut churn to *8%*.", body: "*Three inputs*, one *owner*, a *60-day alert*." }, at = text => C.review([{ at: 0, bit }], [{ at: 1, text }], i => i.bit);
+  assert.deepEqual(at("I cut churn to 8% with three inputs and one owner"), []); assert.deepEqual(at("three inputs, one owner, a 60-day alert").map(r => r.miss), [["8%"]]); assert.deepEqual(at("I cut churn to 8%").map(r => r.miss), [["Three inputs", "owner"]]); });
+t("sample: every opener is 15 words or fewer", () => { for (const b of C.merge(sample).data.postings[0].bits.filter(b => b.drill !== false)) assert.ok(C.openerWords(b) <= C.OPENER_MAX, b.id); });
 
 console.log(`core tests: ${n} passed`);

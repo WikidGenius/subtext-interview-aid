@@ -128,7 +128,8 @@ const Core = (() => {
       keys: [...(b.keys || []), ...(INTENT[b.id] || [])].map(key).filter(k => k.trim()) }));
     // The company's name, as a speech model may hear it ("bright line" for Brightline): one or two words that start the same and run about as long.
     const co = clean(company).replace(/[^a-z0-9]/g, ""), pre = co.slice(0, Math.ceil(co.length * 0.6));
-    const isUs = tk => co.length > 2 && tk.some((w, i) => [w, w + (tk[i + 1] || "")].some(x => co.length < 6 ? x === co : x.startsWith(pre) && Math.abs(x.length - co.length) <= 2));
+    const co1 = stem(clean(company).split(/[^a-z0-9]+/).filter(Boolean)[0] || "");  // "Lumen" for Lumen Health, when it's long enough to be a name
+    const isUs = tk => co.length > 2 && (co1.length > 4 && co1 !== co && tk.includes(co1)) || co.length > 2 && tk.some((w, i) => [w, w + (tk[i + 1] || "")].some(x => co.length < 6 ? x === co : x.startsWith(pre) && Math.abs(x.length - co.length) <= 2));
     const df = {}; for (const x of B) for (const w of x.bag) df[w] = (df[w] || 0) + 1;
     // n: rare shared words count most, a key phrase counts 3. wide: how many different words matched.
     const score = (tk, asked) => { const t = " " + tk.join(" ") + " ", seen = new Set(tk), us = asked && isUs(tk);
@@ -136,6 +137,8 @@ const Core = (() => {
         return { b: x.b, n: hit.reduce((s, w) => s + 1 / df[w], 0) + 3 * ks.length + (us && x.b.id === "whyus" ? 3 : 0), wide: new Set([...hit, ...ks.flatMap(k => k.trim().split(" "))]).size }; }).sort((p, q) => q.n - p.n); };
     const best = (tk, min, asked) => { const s = score(tk, asked); return s[0] && s[0].n >= min && !(s[1] && s[1].n === s[0].n) ? s[0] : null; };
     const st = { ctx: [], shown: new Set(), led: new Set(), asking: false, last: -1e9, tail: "" };
+    // "Why Acme?" has no asking phrase. A short sentence that opens on "why" and names the company, the role or "us" is the why-us question.
+    const whyUs = B.find(x => x.b.id === "whyus"), WHY = /^\W*((so|and|okay|ok|but|now|then|alright|right|well|great|good|cool|got it)\W+)*why\s+(.*)$/, HERE = /^(us|here|this (role|job|company|team|position|one))\b/;
     const show = (b, kind, at) => { if (st.shown.has(b.id)) return kind === "question" ? { bit: b, kind, again: true } : null; st.shown.add(b.id); st.last = at; return { bit: b, kind }; };
     return {
       state: st, score: text => score(toks(text), true),
@@ -150,7 +153,9 @@ const Core = (() => {
           st.ctx = st.ctx.concat(tk).slice(-70);
           // A cue with nothing after it is a question still on its way ("can you"): wait for the rest.
           const c = clean(s), cues = [...c.matchAll(new RegExp(ASKS.source, "g"))].filter(m => toks(c.slice(m.index + m[0].length)).length > 0);
-          if (cues.length) {  // the question itself first, from its cue on; if it names no topic ("does that fit?"), what led up to it
+          const why = !cues.length && whyUs && tk.length <= 8 && c.trim().match(WHY);
+          if (why && (HERE.test(why[3]) || isUs(tk))) { st.asking = false; out = show(whyUs.b, "question", at) || out; }
+          else if (cues.length) {  // the question itself first, from its cue on; if it names no topic ("does that fit?"), what led up to it
             const direct = cues.map(m => best(toks(c.slice(m.index)), 2, true)).find(Boolean), hit = direct || best(st.ctx, 2.5, true);
             // No answer fits the question itself, but it names something a story is about: show that story on its own.
             if (!direct) { const sid = named(toks(c), {}); if (sid && !st.led.has(sid) && !(hit && (hit.b.proof || []).includes(sid))) { st.led.add(sid); st.last = at; out = { bit: null, kind: "question", story: sid }; continue; } }
@@ -181,6 +186,17 @@ const Core = (() => {
       noNum: ans.filter(t => !NUM.test(words(t.text).slice(0, 15).join(" "))).map(t => ({ first: first(t) })) };
   }
   // What was said after each feed card, up to the next card.
+  // After a call: the answers to drill next. An answer that came up and got no reply, one whose opener lost a key phrase, or one that landed under half of them.
+  // Nobody says every phrase on a real call, so a strong opener with part of the rest doesn't count as a miss. target(item) is what the card showed.
+  function review(feed, turns, target, strict) {
+    const rows = {};
+    feed.forEach((item, i) => { if (!item.bit) return; const t = target(item), said = saidAfter(feed, i, turns), miss = c => c.filter(x => !x.ok).map(x => plain(x.a).trim());
+      const all = coverage(t, said, strict), top = miss(coverage({ opener: t.opener }, said, strict)), m = miss(all);
+      if (!said || top.length || m.length * 2 > all.length) rows[item.bit.id] = { id: item.bit.id, miss: said ? [...new Set([...top, ...m])].slice(0, 2) : [], none: !said }; else delete rows[item.bit.id]; });
+    return Object.values(rows);
+  }
+  // An opener is the one line read at a glance on a call. Past about 15 words it stops being a glance.
+  const OPENER_MAX = 15, openerWords = b => words(plain(b.opener || "")).length;
   const saidAfter = (feed, i, turns) => { const end = feed[i + 1] ? feed[i + 1].at : Infinity; return turns.filter(t => t.at >= feed[i].at && t.at < end).map(t => t.text).join(" "); };
 
   // ---------- The pack: one JSON object, validated here before the app uses it or saves a change. ----------
@@ -360,6 +376,6 @@ const Core = (() => {
   // On calls, Auto: the default audio output's name says headphones or not. No name (no mic permission yet) means speakers.
   const isHeadphones = label => /headphone|headset|airpods|buds|earphone|earbud|bluetooth/i.test(label || "");
 
-  return { library, fit, exits, isHeadphones, freshPack, draftable, applyDrafts, packCounts, esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, tracker, summary, saidAfter, storyNumbers, merge, SHEET, packToSheet, sheetToPack };
+  return { library, fit, exits, isHeadphones, freshPack, draftable, applyDrafts, packCounts, esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, tracker, summary, review, OPENER_MAX, openerWords, saidAfter, storyNumbers, merge, SHEET, packToSheet, sheetToPack };
 })();
 if (typeof module !== "undefined") module.exports = Core;

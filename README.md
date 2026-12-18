@@ -6,7 +6,7 @@ Subtext is an interview rehearsal app. The interviewer asks a question out loud,
 
 ## The technique
 
-- **Answers.** An answer is 30 to 45 seconds: an opener with a number, two or three sentences, and an exit line that hands the turn back.
+- **Answers.** An answer is 30 to 45 seconds: an opener with a number, two or three sentences, and an exit line that hands the turn back. The opener is the line Live shows on a call, so keep it to about 15 words. The Map marks any that run longer.
 - **Decode.** Every question has a real question under it. "You've never run a team?" means "Can you run mine?" The answer goes to the real one.
 - **Stories.** Each answer is backed by a job story: what was going on, what you did, what changed, and the minute you say out loud. "Tell me more" brings it up.
 - **True lines.** A soft spot gets one pre-written true line, so honesty has a script.

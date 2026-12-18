@@ -33,6 +33,9 @@ const pk = k => POST.id + "." + k;
 const clean = id => store.get(pk("clean." + id)) || 0;
 const status = id => clean(id) >= 3 ? 2 : clean(id) > 0 ? 1 : 0;
 const readyCount = () => drillable.filter(b => status(b.id) === 2).length;
+// After a call: the answers that came up and didn't land, kept per job until each gets a clean pass in Drill.
+const todo = () => (store.get(pk("review")) || []).filter(r => drillable.some(b => b.id === r.id));
+const todoNote = r => r.none ? "no answer heard" : "missed " + r.miss.join(", ");
 const storyClean = sid => store.get(pk("story." + sid)) || 0;
 const storyStatus = sid => storyClean(sid) >= 3 ? 2 : storyClean(sid) > 0 ? 1 : 0;
 function header() {
@@ -240,7 +243,7 @@ function editBit(id, fresh) {
   openDlg(fresh ? "New answer" : b.title, fresh ? "An answer this job needs that the base set lacks." : base ? "Changes apply to this job only, unless you tick the box." : "An answer for this job only.",
     `<div class="form">${fresh ? `${sec("Where it lives")}<div class="two">${field("e-id", "Id", "", "input", "lowercase, no spaces")}<div class="ds-field"><label class="ds-field-label" for="e-cluster">Cluster</label><select class="ds-select" id="e-cluster">${clusters.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></div></div>` : ""}
     ${sec("The question")}${field("e-title", "Title", b.title)}${field("e-asks", "They say", b.asks.join("\n"), "textarea", "one question per line")}${field("e-real", "They mean", b.real, "input", "the real question under it")}
-    ${sec("The answer", "*asterisks* mark key phrases")}${field("e-opener", "Opener", b.opener, "textarea", "one sentence with a number")}${field("e-body", "Then", b.body, "textarea", "two or three sentences")}${field("e-truth", "True line", b.truth || "", "input", "optional, for a soft spot")}
+    ${sec("The answer", "*asterisks* mark key phrases")}${field("e-opener", "Opener", b.opener, "textarea", "one sentence with a number, about 15 words")}${field("e-body", "Then", b.body, "textarea", "two or three sentences")}${field("e-truth", "True line", b.truth || "", "input", "optional, for a soft spot")}
     ${sec("Routing and proof")}<div class="two">${field("e-keys", "Routing words", b.keys.join(", "), "input", "comma separated")}${field("e-proof", "Story IDs", b.proof.join(", "), "input", "comma separated, from Stories")}</div>
     ${field("e-max", "Limit", String(b.max || 45), "input", "seconds")}
     ${base && !templated ? `<label class="ds-check"><input type="checkbox" id="e-all"> Change it for every job</label>` : ""}</div>`, null, footSave("e-save"), true);
@@ -400,6 +403,7 @@ const drill = {
   target() { return this.story || this.bit; },
   pick(id) {
     if (id) return bitById[id];
+    const due = todo().find(r => r.id !== (this.last && this.last.id)); if (due) return bitById[due.id];  // the last call's misses come first
     const pool = drillable.filter(b => b.id !== (this.last && this.last.id));
     const w = pool.map(b => 1 + 3 * (3 - Math.min(clean(b.id), 3))), tot = w.reduce((a, b) => a + b, 0);
     let r = Math.random() * tot; for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i]; } return pool[pool.length - 1];
@@ -429,7 +433,7 @@ const drill = {
     const text = this.text(), secs = this.seconds(), t = this.target();
     this.result = text ? grade(t, text, secs) : { checks: [], pass: false, hits: [], empty: true };
     this.coach = null;
-    if (!this.result.empty) { if (this.story && !this.story.sid) {} else if (this.story) store.set(pk("story." + this.story.sid), this.result.pass ? storyClean(this.story.sid) + 1 : 0); else store.set(pk("clean." + this.bit.id), this.result.pass ? clean(this.bit.id) + 1 : 0); }
+    if (!this.result.empty) { if (this.story && !this.story.sid) {} else if (this.story) store.set(pk("story." + this.story.sid), this.result.pass ? storyClean(this.story.sid) + 1 : 0); else { store.set(pk("clean." + this.bit.id), this.result.pass ? clean(this.bit.id) + 1 : 0); if (this.result.pass) store.set(pk("review"), todo().filter(r => r.id !== this.bit.id)); } }
     header(); this.paint();
     if (S.autoCoach && ai() && !this.mock && !this.result.empty) this.coachMe();
     if (this.mock) {  // Mock: five in a row, no Peek, the next one asks itself after a short look at the verdict.
@@ -493,7 +497,7 @@ const drill = {
         `${aiBlock(this.coach, o => `<p class="cap">Coach</p><p>${esc(o.note || "")}</p>${o.followup ? `<p class="cap">They might ask next</p><div class="followq">${esc(o.followup)}</div><div class="actions"><button type="button" class="ds-button is-primary" id="d-follow"><span class="mi">mic</span> Answer it</button></div>` : ""}`)}
         <div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button>${this.coach ? "" : aiBtn("d-coach", "Coach me", "the question, your prepared answer and what you said")}<button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek</button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}<span class="spacer"></span><button type="button" class="ds-button" id="d-next">Next</button></div>`}`; }
     return `<div class="ask"><div class="pill-row">${lv === "hard" && !graded ? "" : kind(b, s)}${m ? `<span class="ds-pill is-info" style="margin-left:auto">Mock ${Math.min(m.results.length + 1, m.n)} of ${m.n}</span>` : ""}</div>
-        ${q}${revealed && (graded || lv !== "hard") ? decode(t.real, graded ? (r.empty ? "what" : r.pass ? "meh" : "unimpressed") : "live", held) : ""}${revealed && !graded && lv === "easy" && !this.mock ? (s ? hint(t) : endHint(t)) : ""}</div>
+        ${q}${!s && !this.mock && todo().some(r => r.id === b.id) ? `<p class="fromcall"><span class="mi">call</span> From your last call: ${esc(todoNote(todo().find(r => r.id === b.id)))}. A clean pass clears it.</p>` : ""}${revealed && (graded || lv !== "hard") ? decode(t.real, graded ? (r.empty ? "what" : r.pass ? "meh" : "unimpressed") : "live", held) : ""}${revealed && !graded && lv === "easy" && !this.mock ? (s ? hint(t) : endHint(t)) : ""}</div>
       <div class="pair">${revealed && !graded && lv === "easy" && !this.mock && !s ? sayHtml({ bit: b }, true) : ""}<div class="ds-card mic-card">${stage}</div></div>${dots(b.id)}`;
   },
 };
@@ -518,7 +522,7 @@ function mapView() {
   const cards = CL.map(c => {
     let rows;
     if (c.id === "rapport") rows = POST.rapport.map((r, i) => `<button type="button" class="item" data-rap="${i}"><span class="mi">person</span><span class="t">${esc(r.who)}<small>${esc(r.fact)}</small></span></button>`);
-    else rows = BITS.filter(b => b.cluster === c.id).map(b => `<button type="button" class="item" data-bit="${b.id}">${b.drill === false ? `<span class="mi">format_quote</span>` : `<i class="dot s${status(b.id)}"></i>`}<span class="t">${esc(b.title)}<small>${b.starter ? "Still the sample's. Edit it to make it yours." : esc(b.drill === false ? b.opener : b.real)}</small></span></button>`);
+    else rows = BITS.filter(b => b.cluster === c.id).map(b => `<button type="button" class="item" data-bit="${b.id}">${b.drill === false ? `<span class="mi">format_quote</span>` : `<i class="dot s${status(b.id)}"></i>`}<span class="t">${esc(b.title)}<small>${b.starter ? "Still the sample's. Edit it to make it yours." : b.drill !== false && Core.openerWords(b) > Core.OPENER_MAX ? `<span class="long">Opener is ${Core.openerWords(b)} words. Trim it to about ${Core.OPENER_MAX}.</span>` : esc(b.drill === false ? b.opener : b.real)}</small></span></button>`);
     if (c.id === "ask") rows.push(...POST.questions.map(q => `<button type="button" class="item" data-bit="close"><span class="mi">help</span><span class="t"><small style="white-space:normal">${esc(q)}</small></span></button>`));
     const mine = drillable.filter(b => b.cluster === c.id), n = mine.filter(b => status(b.id) === 2).length;
     return `<section class="ds-card cluster"><header>${badge(c)}<h3>${esc(c.name)}</h3>${mine.length ? `<span class="n">${n} of ${mine.length} ready</span>` : ""}</header>${rows.join("")}</section>`;
@@ -548,7 +552,10 @@ const live = {
       if (!document.hidden) this.restart = setTimeout(arm, 250); }); try { this.rec.start(); } catch (e) {} };
     this.arm = arm; arm(); this.timer = setInterval(() => this.paint(), 150); this.paint();
   },
-  stop() { this.on = false; clearTimeout(this.restart); clearInterval(this.timer); if (this.rec) { const r = this.rec; this.rec = null; try { r.stop(); } catch (e) {} } this.endTurn(); this.t0 = 0; this.report = summary(this.turns); this.paint(); this.coverage(); },
+  stop() { const was = this.on; this.on = false; clearTimeout(this.restart); clearInterval(this.timer); if (this.rec) { const r = this.rec; this.rec = null; try { r.stop(); } catch (e) {} } this.endTurn(); this.t0 = 0; if (was) this.due = this.review(); this.report = summary(this.turns, this.due || []); this.paint(); this.coverage(); },
+  // The cards that didn't land go to Drill. An answer that came up again and landed this time comes off the list.
+  review() { if (!this.feed) return []; const seen = new Set(this.feed.filter(i => i.bit).map(i => i.bit.id)), rows = Core.review(this.feed, this.turns, i => i.story ? storyOf(i.story) : i.bit, S.strict);
+    if (seen.size) store.set(pk("review"), todo().filter(r => !seen.has(r.id)).concat(rows)); return rows; },
   endTurn() { if (this.t0 && this.text.trim()) this.turns.push({ text: this.text.trim(), secs: (this.lastHeard - this.t0) / 1000, at: this.t0 }); this.text = ""; },
   hear(finals, interim) {
     const now = Date.now(), said = (finals.join(" ") + " " + interim).trim(); if (!said) return;
@@ -793,8 +800,10 @@ function beforeCall() {
     <p class="muted" style="margin:var(--space-3) 0 0;font-size:var(--type-size-dense)">Press Start when the call connects. Each question that lands brings up its answer here, and "tell me more" brings up the story.</p></div>`;
 }
 // Session score, shown under the light after Stop. Turns longer than 15 words count as answers (the mic can't tell who's talking).
-function summary(turns) {
-  const s = Core.summary(turns, BANNED); if (!s) return "";
+function summary(turns, due = []) {
+  const s = Core.summary(turns, BANNED); if (!s && !due.length) return "";
+  const next = due.length ? `<div class="row bad"><span class="mi">fitness_center</span><div class="body">Drill next: ${due.map(r => `${esc(bitById[r.id].title)} (${esc(todoNote(r))})`).join(", ")}.</div></div><div class="actions" style="margin-top:var(--space-4)"><button type="button" class="ds-button is-small is-primary" id="l-drill"><span class="mi">mic</span> Drill ${due.length === 1 ? "it" : "these"}</button></div>` : "";
+  if (!s) return `<div class="ds-card"><h3>This session</h3>${next}</div>`;
   const row = (ok, text) => `<div class="row ${ok ? "ok" : "bad"}"><span class="mi">${ok ? "check_circle" : "cancel"}</span><div class="body">${text}</div></div>`;
   const q = t => `<q>${esc(t.first)}</q>`;
   return `<div class="ds-card"><h3>This session</h3>
@@ -802,6 +811,7 @@ function summary(turns) {
     ${row(!s.hits.length, s.hits.length ? "Inside voice: " + s.hits.map(h => `${esc(h.label)} &#215;${h.n} (&#8230;${esc(h.q)}&#8230;)`).join("; ") : "No inside-voice phrases.")}
     ${row(!s.long.length, s.long.length ? `${s.long.length} over 45 seconds: ` + s.long.map(t => `${q(t)} (${t.secs.toFixed(0)}s)`).join(", ") : "Every answer under 45 seconds.")}
     ${row(!s.noNum.length, s.noNum.length ? `${s.noNum.length} with no number up front: ` + s.noNum.map(q).join(", ") : "Every answer opened with a number.")}
+    ${next}
     <div class="actions" style="margin-top:var(--space-4)"><button type="button" class="ds-button is-small" id="l-notes"><span class="mi">content_copy</span> Copy notes</button><span class="muted" id="l-notes-msg" style="font-size:var(--type-size-caption)"></span></div></div>`;
 }
 // Post-call notes: plain text for a journal or a thank-you draft. What landed, which anchors were missed, inside-voice phrases, long answers.
@@ -819,6 +829,7 @@ function notesText() {
     if (s.hits.length) lines.push("Inside voice: " + s.hits.map(h => `${h.label} x${h.n}`).join(", "));
     if (s.long.length) lines.push(`Over ${S.bitMax}s: ` + s.long.map(t => `"${t.first}" (${t.secs.toFixed(0)}s)`).join(", "));
     if (s.noNum.length) lines.push("No number up front: " + s.noNum.map(t => `"${t.first}"`).join(", ")); }
+  const due = todo(); if (due.length) lines.push("", "Drill next: " + due.map(r => `${bitById[r.id].title} (${todoNote(r)})`).join(", "));
   return lines.join("\n");
 }
 const HOW = ["An answer is 30 to 45 seconds: an opener with a number, two or three sentences, then the exit line. About a dozen answers cover an interview.",
@@ -981,6 +992,7 @@ $("#view").onclick = e => {
   else if (id === "d-mock") drill.startMock(5); else if (id === "d-endmock") drill.endMock(); else if (id === "d-deeper") { drill.deeper(); drill.paint(); }
   else if (e.target.closest("[data-level]")) { store.set("level", e.target.closest("[data-level]").dataset.level); render(); }
   else if (id === "l-float") floatLive();
+  else if (id === "l-drill") { tab = "Drill"; drill.next(); render(); }
   else if (id === "l-notes") { navigator.clipboard.writeText(notesText()).then(() => toast("Notes copied"), () => toast("Couldn't copy", "critical")); }
   else if (id === "m-newbit") editBit(null, true); else if (id === "m-req") { tab = "Job"; render(); } else if (id === "m-new") newInterview(); else if (id === "st-new") editStory();
   else if (id === "l-toggle") { if (live.on) live.stop(); else live.start(); }
@@ -1081,13 +1093,13 @@ function draftPrompt(jd, resume, stories) {
   const base = PACK.content.bits.filter(b => b.drill !== false).map(b => ({ id: b.id, title: b.title, real: b.real, asks: b.asks }));
   const schema = { company: "", role: "", about: "two lines on the company and the role", fit: [{ requirement: "", rating: "Strong|Partial|Gap", why: "" }],
     kill: "the id of the base bit this interviewer will press hardest on, or the id of a new extra bit",
-    why_us: { opener: "one sentence, one concrete reason with a number or fact from the resume; *phrases* marked with asterisks become anchors", body: "two sentences on the role and the moment" },
+    why_us: { opener: "one sentence of 15 words or fewer, one concrete reason with a number or fact from the resume; *phrases* marked with asterisks become anchors", body: "two sentences on the role and the moment" },
     questions: ["three questions the candidate asks them"], overrides: { "<base bit id>": { asks: ["questions in this posting's own wording"], truth: "optional one true line for a soft spot" } },
-    extra: [{ id: "lowercase_id", cluster: "team|craft|why|soft", title: "", asks: [""], real: "the real question under it", opener: "ONE sentence that contains a number", body: "two or three sentences, *phrases* marked with asterisks", keys: ["routing words"], proof: [] }] };
+    extra: [{ id: "lowercase_id", cluster: "team|craft|why|soft", title: "", asks: [""], real: "the real question under it", opener: "ONE sentence of 15 words or fewer that contains a number", body: "two or three sentences, *phrases* marked with asterisks", keys: ["routing words"], proof: [] }] };
   return `You are helping a job candidate prepare answers in their own voice. Return ONLY a JSON object with this shape (no prose, no markdown):
 ${JSON.stringify(schema, null, 1)}
 
-Rules: every opener contains a number or a concrete fact from the resume; never invent facts, numbers or names; plain words, contractions, no em dashes, no semicolons; each answer is 30 to 45 seconds spoken; overrides only for base bits whose question this posting words differently or will press on; extra bits only where the base bits have no answer (two at most); questions are specific to this company.
+Rules: every opener contains a number or a concrete fact from the resume and runs 15 words or fewer, because it's read at a glance on a live call, so the detail goes in the body; never invent facts, numbers or names; plain words, contractions, no em dashes, no semicolons; each answer is 30 to 45 seconds spoken; overrides only for base bits whose question this posting words differently or will press on; extra bits only where the base bits have no answer (two at most); questions are specific to this company.
 The base bits that already exist (do not recreate them): ${JSON.stringify(base)}
 
 JOB DESCRIPTION:
@@ -1240,8 +1252,8 @@ if (PACK.starter && !store.get("starterok")) { $("#note").innerHTML = `<div clas
 // Draft the base answers from the person's own stories. Each draft is kept only if it passes the rules (Core.applyDrafts). The sample's wording isn't sent.
 function basePrompt(bits, stories = PACK.stories) {
   return `Write a job candidate's interview answers from their own stories. Return ONLY a JSON object keyed by answer id (no prose, no markdown):
-{"<answer id>": {"opener": "ONE sentence that contains a number from a story, with the key phrase wrapped in *asterisks*", "body": "two or three sentences, key phrases in *asterisks*", "truth": "one true line for a soft spot, or empty", "proof": ["ids of the stories used"]}}
-Rules: use only facts, numbers and names in the stories. Never invent any. Leave an answer's id out when no story supports it. Each answer is 30 to 45 seconds spoken, first person. ${STYLE}
+{"<answer id>": {"opener": "ONE sentence of 15 words or fewer that contains a number from a story, with the key phrase wrapped in *asterisks*", "body": "two or three sentences, key phrases in *asterisks*", "truth": "one true line for a soft spot, or empty", "proof": ["ids of the stories used"]}}
+Rules: use only facts, numbers and names in the stories. Never invent any. Leave an answer's id out when no story supports it. Each answer is 30 to 45 seconds spoken, first person. The opener is read at a glance on a live call, so keep it to 15 words and put the detail in the body. ${STYLE}
 ANSWERS TO WRITE:
 ${JSON.stringify(bits.map(b => ({ id: b.id, title: b.title, asks: b.asks, real: b.real })))}
 STORIES:

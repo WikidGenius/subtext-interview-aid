@@ -148,8 +148,8 @@
      "Walk me through your background."
     ],
     "real": "Why should I keep listening?",
-    "opener": "*I keep customers*: at Brightline I took net revenue retention from 88% to *104% in 18 months* on a $12M book.",
-    "body": "Before that I ran onboarding at a 40-person startup and *cut time to first value from 31 days to 9*. I've led a team of *four CSMs* and I like the part where the numbers move because the customers did.",
+    "opener": "*I keep customers*. At Brightline I took retention from 88% to *104% in 18 months*.",
+    "body": "That's net revenue retention on a $12M book. Before that I ran onboarding at a 40-person startup and *cut time to first value from 31 days to 9*. I've led a team of *four CSMs* and I like the part where the numbers move because the customers did.",
     "proof": [
      "CS01",
      "CS02",
@@ -171,7 +171,7 @@
      "This is a director role. Have you managed people?"
     ],
     "real": "Can you run my team?",
-    "opener": "Yes. At Brightline I led *four CSMs* for two years, and *two of them were promoted* on my watch.",
+    "opener": "Yes. I led *four CSMs* at Brightline for two years. *Two were promoted*.",
     "body": "I run a *weekly book review*, one page per CSM: renewals due, risks, expansion. The test of a manager is *what happens when they're out*, and my team closed the quarter at 101% the month I was on leave.",
     "truth": "I've led four people, not forty. The next step up is the job I'm here for.",
     "proof": [
@@ -195,8 +195,8 @@
      "How would you reduce churn here?"
     ],
     "real": "Can you see churn coming and prove it?",
-    "opener": "At Brightline the *health score* I built cut logo churn from *14% to 8%* in a year.",
-    "body": "Three inputs: *product usage, support volume, and whether the champion still works there*. Alerts go to the CSM at 60 days out, not at renewal. I'd measure it here the same way: *one score, one owner, one date*.",
+    "opener": "The *health score* I built at Brightline cut logo churn from *14% to 8%*.",
+    "body": "That took a year. Three inputs: *product usage, support volume, and whether the champion still works there*. Alerts go to the CSM at 60 days out, not at renewal. I'd measure it here the same way: *one score, one owner, one date*.",
     "proof": [
      "CS01"
     ],
@@ -218,8 +218,8 @@
      "What does a good first 30 days look like for a customer?"
     ],
     "real": "Will customers reach value before they lose patience?",
-    "opener": "I define *first value* as one thing the customer can show their boss, and I got it from *31 days to 9*.",
-    "body": "A *two-week plan with three milestones*, signed by the customer on day one. The CSM owns the date, not the ticket queue. Anything that slipped past 14 days got *my name on it*.",
+    "opener": "I got *first value* from *31 days to 9*.",
+    "body": "First value is one thing the customer can show their boss. A *two-week plan with three milestones*, signed by the customer on day one. The CSM owns the date, not the ticket queue. Anything that slipped past 14 days got *my name on it*.",
     "proof": [
      "CS02"
     ],
@@ -239,8 +239,8 @@
      "What would your first 90 days look like?"
     ],
     "real": "Do you have a plan or a vibe?",
-    "opener": "Three stages: days 1 to 30 *listen and read every renewal*, 31 to 60 *one scorecard*, 61 to 90 *the playbook*.",
-    "body": "Listen means every CSM, the top 20 accounts, and Support. The scorecard is *health, renewals due, expansion*, one page the whole company can read. Then the renewal playbook, with *the 60-day alert* as the first rule.",
+    "opener": "Three stages: *listen* for 30 days, *one scorecard* by 60, *the playbook* by 90.",
+    "body": "Listen means every CSM, the top 20 accounts, Support, and reading every renewal. The scorecard is *health, renewals due, expansion*, one page the whole company can read. Then the renewal playbook, with *the 60-day alert* as the first rule.",
     "proof": [
      "CS03",
      "CS01"
@@ -308,8 +308,8 @@
      "What would your manager say are your strengths and weaknesses?"
     ],
     "real": "Are you safe to hire?",
-    "opener": "She'd say I *close the loop*: 104% NRR, and that I *hold on to accounts too long* before escalating.",
-    "body": "She's right about the second one. The fix was a rule, not a feeling: *any account red for 14 days goes to the VP*, and I wrote it into the playbook.",
+    "opener": "She'd say I *close the loop*, 104% NRR, and *hold accounts too long*.",
+    "body": "She's right about the second one. I waited too long to escalate. The fix was a rule, not a feeling: *any account red for 14 days goes to the VP*, and I wrote it into the playbook.",
     "truth": "I escalate late. I built a rule so I don't have to decide.",
     "proof": [
      "CS03"
@@ -380,7 +380,7 @@
      "Anything you'd like to add?"
     ],
     "real": "Close it, then steer.",
-    "opener": "Three things to leave you with: *NRR from 88% to 104%*, *churn from 14% to 8%*, and *first value from 31 days to 9*.",
+    "opener": "Three things: *NRR 88% to 104%*, *churn 14% to 8%*, *first value in 9 days*.",
     "body": "Then one question: *what would the next conversation look like?* Then your questions, below.",
     "exit": "",
     "max": 25,
@@ -528,7 +528,7 @@
    "target": "$165K",
    "fallback": "If $150K plus a bonus is the budget, I'd want to see the bonus terms.",
    "why_us": {
-    "opener": "*You're hiring your first Director of CS*, and the last two companies I joined had no retention engine either.",
+    "opener": "*You're hiring your first CS director*. My last two companies had no retention engine either.",
     "body": "The role owns *renewals, onboarding and the health score*, which is the exact loop I built at Brightline. And healthcare customers churn slowly and loudly, which means *the 60-day alert matters more here*, not less."
    },
    "kill": "team",
@@ -567,8 +567,8 @@
       "Have you worked with HIPAA-covered customers?"
      ],
      "real": "Will you embarrass us in front of a hospital?",
-     "opener": "Not under HIPAA, and I'd say so. I have run *security questionnaires for 30 enterprise accounts*, which is the same muscle.",
-     "body": "The first 30 days I'd *sit with your compliance lead* and learn what a hospital asks, and I'd put it in the onboarding plan as a milestone, not a surprise.",
+     "opener": "Not under HIPAA. I've run *security questionnaires for 30 enterprise accounts*.",
+     "body": "It's the same muscle. The first 30 days I'd *sit with your compliance lead* and learn what a hospital asks, and I'd put it in the onboarding plan as a milestone, not a surprise.",
      "truth": "No HIPAA experience. I'll learn it in the first month and say so until I have.",
      "proof": [
       "CS02"
