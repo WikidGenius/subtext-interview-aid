@@ -39,7 +39,7 @@ A new visitor gets a two-step setup instead of the sample:
 1. **Your stories.** Three ways in: open a Subtext file or your Google Sheet (that has your jobs too, so it's the only step), paste a resume and let AI draft stories you keep, fix or skip one at a time, or write them from scratch with no AI.
 2. **The job.** Company and role, the posting (link, file or pasted text), and optionally your pay number, why-us and questions. With AI on, it drafts why-us, your questions and extra answers from the posting.
 
-Then it lands on Drill with that job. Your pack starts with the sample's base answers (Me, Team, Craft and the rest) because they need a number to pass the rules. A banner says to rewrite each in your own words from the Map, and proof that pointed at the sample's stories is dropped. **Try the sample first** skips setup. Settings has **Set up my own** to come back to it.
+Then it lands on Drill with that job. Your pack starts with the sample's base answers (Me, Team, Craft and the rest) because they need a number to pass the rules. A banner says to rewrite each in your own words from the Map. With AI on, its **Draft them** button writes them from your stories instead, and keeps only the drafts that pass the rules. Proof that pointed at the sample's stories is dropped. **Try the sample first** skips setup. Settings has **Set up my own** to come back to it.
 
 ## Settings
 

@@ -226,6 +226,21 @@ const Core = (() => {
     for (const b of content.bits) if (b.proof) b.proof = b.proof.filter(id => stories[id]);
     return { subtextPack: 1, about: "", starter: true, content, stories, postings: { [posting.id]: posting } };
   }
+  // AI drafts for the base answers, {id: {opener, body, truth, proof}}. A draft is kept only if the pack still passes the rules with it.
+  // Answers that take a job's own text ({why_opener}, {target}) and the stock lines are left alone. Returns how many were kept.
+  const draftable = b => b.drill !== false && !/\{\w+\}/.test((b.opener || "") + (b.body || ""));
+  function applyDrafts(pack, drafts) {
+    let n = 0;
+    const str = v => typeof v === "string" ? v.trim() : "";
+    for (const b of pack.content.bits) {
+      const d = (drafts || {})[b.id]; if (!d || !draftable(b) || !str(d.opener)) continue;
+      const old = Object.assign({}, b);
+      Object.assign(b, { opener: str(d.opener), body: str(d.body), proof: (Array.isArray(d.proof) ? d.proof : []).filter(id => (pack.stories || {})[id]) });
+      if (str(d.truth)) b.truth = str(d.truth); else delete b.truth;
+      if (merge(pack).error) { for (const k of Object.keys(b)) delete b[k]; Object.assign(b, old); } else n++;
+    }
+    return n;
+  }
   // "38 stories and 2 jobs"
   const count = (o, one, many) => { const n = Object.keys(o || {}).length; return `${n} ${n === 1 ? one : many}`; };
   const packCounts = p => `${count(p.stories, "story", "stories")} and ${count(p.postings, "job", "jobs")}`;
@@ -233,6 +248,6 @@ const Core = (() => {
   // On calls, Auto: the default audio output's name says headphones or not. No name (no mic permission yet) means speakers.
   const isHeadphones = label => /headphone|headset|airpods|buds|earphone|earbud|bluetooth/i.test(label || "");
 
-  return { isHeadphones, freshPack, packCounts, esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, summary, saidAfter, storyNumbers, merge, SHEET, packToSheet, sheetToPack };
+  return { isHeadphones, freshPack, draftable, applyDrafts, packCounts, esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, summary, saidAfter, storyNumbers, merge, SHEET, packToSheet, sheetToPack };
 })();
 if (typeof module !== "undefined") module.exports = Core;

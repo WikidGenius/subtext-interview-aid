@@ -1138,6 +1138,28 @@ function welcome() {
 // First run with no pack of your own: set it up (stories, then the job). With a pack but never opened: the three-line welcome.
 if (!store.get("seen")) localStorage.getItem("rh.pack") ? welcome() : onboarding();
 const loaded = store.get("loaded"); if (loaded) { localStorage.removeItem("rh.loaded"); toast(loaded); }
-if (PACK.starter && !store.get("starterok")) { $("#note").innerHTML = `<div class="page"><div class="ds-card banner"><div class="row"><span class="mi">edit_note</span><div class="body">Your answers start from the sample's, written for a made-up person. Make each one yours: open it on the Map, then Edit.</div><button type="button" class="ds-button is-icon is-small" aria-label="Dismiss"><span class="mi">close</span></button></div></div></div>`; $("#note button").onclick = () => { store.set("starterok", 1); $("#note").innerHTML = ""; }; }
+if (PACK.starter && !store.get("starterok")) { $("#note").innerHTML = `<div class="page"><div class="ds-card banner"><div class="row"><span class="mi">edit_note</span><div class="body">Your answers start from the sample's, written for a made-up person. Make each one yours: open it on the Map, then Edit.${ai() ? " Or let AI draft them from your stories, for you to check." : ""}</div>${aiBtn("base-draft", "Draft them", "these questions and your stories").replace("ds-button", "ds-button is-small")}<button type="button" class="ds-button is-icon is-small" id="base-x" aria-label="Dismiss"><span class="mi">close</span></button></div></div></div>`; $("#base-x").onclick = () => { store.set("starterok", 1); $("#note").innerHTML = ""; }; if ($("#base-draft")) $("#base-draft").onclick = draftBase; }
+// Draft the base answers from the person's own stories. Each draft is kept only if it passes the rules (Core.applyDrafts). The sample's wording isn't sent.
+function basePrompt(bits) {
+  return `Write a job candidate's interview answers from their own stories. Return ONLY a JSON object keyed by answer id (no prose, no markdown):
+{"<answer id>": {"opener": "ONE sentence that contains a number from a story, with the key phrase wrapped in *asterisks*", "body": "two or three sentences, key phrases in *asterisks*", "truth": "one true line for a soft spot, or empty", "proof": ["ids of the stories used"]}}
+Rules: use only facts, numbers and names in the stories. Never invent any. Leave an answer's id out when no story supports it. Each answer is 30 to 45 seconds spoken, first person. ${STYLE}
+ANSWERS TO WRITE:
+${JSON.stringify(bits.map(b => ({ id: b.id, title: b.title, asks: b.asks, real: b.real })))}
+STORIES:
+${Object.entries(PACK.stories || {}).map(([id, s]) => `${id}: ${s.title}. ${s.say || s.Result || ""}`).join("\n").slice(0, 12000)}`;
+}
+async function draftBase(e) {
+  const btn = e.currentTarget, bits = PACK.content.bits.filter(Core.draftable), prompt = basePrompt(bits);
+  if (!Object.keys(PACK.stories || {}).length) return toast("Add a story first. The drafts come from your stories.", "critical");
+  if (!await aiOK("base", prompt)) return;
+  btn.disabled = true; btn.innerHTML = `<span class="mi">auto_awesome</span> Drafting`;
+  try {
+    const d = await aiJSON(prompt), n = Core.applyDrafts(JSON.parse(JSON.stringify(PACK)), d);
+    if (!n) throw new Error("None of the drafts passed the rules. Try again, or edit the answers on the Map.");
+    if (commit(p => { Core.applyDrafts(p, d); if (n === bits.length) delete p.starter; }, btn, `Drafted ${n} of ${bits.length} answers. Read each one on the Map.`)) return;
+  } catch (x) { toast(x.message, "critical"); }
+  btn.disabled = false; btn.innerHTML = `<span class="mi">auto_awesome</span> Draft them`;
+}
 if (window.PACK_NOTE) { $("#note").innerHTML = `<div class="page"><div class="ds-card banner"><div class="row bad"><span class="mi">error</span><div class="body">${esc(window.PACK_NOTE)}</div><button type="button" class="ds-button is-icon is-small" aria-label="Dismiss"><span class="mi">close</span></button></div></div></div>`; $("#note button").onclick = () => { $("#note").innerHTML = ""; }; }
 const boot = $("#boot"); if (boot) { boot.classList.add("done"); setTimeout(() => boot.remove(), 500); }

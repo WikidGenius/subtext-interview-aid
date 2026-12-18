@@ -76,6 +76,14 @@ t("freshPack: passes the rules, drops proof to sample stories, keeps the person'
   assert.ok(p.content.bits.every(b => (b.proof || []).every(id => id === "S01")));
   assert.deepEqual(Object.keys(p.postings), ["acme"]); assert.equal(sample.content.bits.some(b => (b.proof || []).length), true);
 });
+t("applyDrafts: keeps a draft that passes, drops one that breaks a rule, leaves why-us alone", () => {
+  const p = C.freshPack(sample, { S01: { title: "Mine", Result: "Cut churn 5%." } }, myJob), was = JSON.parse(JSON.stringify(p.content.bits));
+  const bit = id => p.content.bits.find(b => b.id === id), old = id => was.find(b => b.id === id);
+  const n = C.applyDrafts(p, { intro: { opener: "I cut churn 5% at Acme.", body: "Mine.", proof: ["S01", "GHOST"] }, team: { opener: "I like people." }, whyus: { opener: "Nope 5." }, exit: { opener: "Bye 5." }, _model: "x" });
+  assert.equal(n, 1); assert.equal(C.merge(p).error, undefined);
+  assert.equal(bit("intro").opener, "I cut churn 5% at Acme."); assert.deepEqual(bit("intro").proof, ["S01"]);
+  for (const id of ["team", "whyus", "exit"]) assert.deepEqual(bit(id), old(id));
+});
 t("packCounts: plural words", () => { assert.equal(C.packCounts(sample), "4 stories and 1 job"); assert.equal(C.packCounts({ stories: { a: 1 }, postings: { a: 1, b: 1 } }), "1 story and 2 jobs"); });
 
 t("isHeadphones: headset names yes, speakers and blank no", () => { for (const l of ["Default - Headphones (Realtek)", "AirPods Pro", "Jabra Evolve Headset", "Galaxy Buds2", "Bluetooth Audio"]) assert.equal(C.isHeadphones(l), true, l); for (const l of ["Speakers (Realtek Audio)", "", undefined, "MacBook Pro Speakers"]) assert.equal(C.isHeadphones(l), false, String(l)); });
