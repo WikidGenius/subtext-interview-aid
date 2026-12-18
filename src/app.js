@@ -819,7 +819,7 @@ function showSettings(msg, tone = "success") {
       ${sec("Grading")}<label class="ds-check"><input type="checkbox" id="s-strict" ${S.strict ? "checked" : ""}> Key phrases need the exact words <span class="muted">(off: most of them)</span></label>
       ${sec("AI model")}${field("s-model", "Model", ai() && ai().model || "", "input", `optional, blank uses ${ai() ? AI_MODEL[ai().provider] : "each provider's default"}`)}
       ${sec("Look")}<div class="ds-segmented">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button type="button" data-theme="${v}" aria-pressed="${(store.get("theme") || "auto") === v}">${l}</button>`).join("")}</div>
-      <div class="actions"><button type="button" class="ds-button is-small" id="s-keys">Keyboard</button><button type="button" class="ds-button is-small" id="s-reset">Defaults</button><span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-wipe" style="color:var(--status-critical-text)">Factory reset</button></div></div></details>
+      <div class="actions"><button type="button" class="ds-button is-small" id="s-keys">Keyboard</button><button type="button" class="ds-button is-small" id="s-reset" title="Settings back to the defaults. Your pack and progress stay.">Default settings</button><button type="button" class="ds-button is-small" id="s-progress" title="Pass counts back to zero for every job. Your pack and settings stay.">Reset progress</button><span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-wipe" style="color:var(--status-critical-text)">Factory reset</button></div></div></details>
     </div>`, null, `<span class="spacer"></span><button type="button" class="ds-button is-small" id="bit-cancel">Cancel</button><button type="button" class="ds-button is-small is-primary" id="s-save"><span class="mi">check</span> Save</button>`, true);
   if (msg) toast(msg, tone);
   dlg.querySelector("details.adv").ontoggle = e => { advOpen = e.target.open; };
@@ -827,6 +827,7 @@ function showSettings(msg, tone = "success") {
   wireOpen(m => toast(m, "critical"));
   if ($("#s-setup")) $("#s-setup").onclick = () => onboarding();
   if ($("#s-sample")) $("#s-sample").onclick = async () => { if (!await ask("Go back to the sample pack?", "Your own answers, stories and jobs are deleted from this browser. Save to file first to keep them.", "Delete my pack", true)) return; for (const k of ["rh.pack", "rh.source"]) localStorage.removeItem(k); store.set("posting", null); location.reload(); };
+  $("#s-progress").onclick = async () => { if (!await ask("Reset progress?", "Pass counts go back to zero for every job. Your pack and settings stay.", "Reset progress", true)) return; resetProgress(); header(); render(); showSettings("Progress reset"); };
   // Factory reset: everything this site keeps in this browser, so it opens as it did the first time. Your Google Sheet and files elsewhere aren't touched.
   $("#s-wipe").onclick = async () => { if (!await ask("Factory reset?", "Your pack, progress, settings, AI connection, saved Sheet address, job posting files and the downloaded speech model are deleted from this browser. Subtext opens as it did the first time. Save to file first to keep your pack. Your Google Sheet isn't touched.", "Factory reset", true)) return;
     for (const k of Object.keys(localStorage)) if (k.startsWith("rh.")) localStorage.removeItem(k); sessionStorage.clear();
@@ -918,7 +919,8 @@ document.addEventListener("keydown", e => {
   if (e.key === "?") showKeys();
 });
 $("#info").onclick = showHow;
-const resetProgress = id => { for (const k of Object.keys(localStorage)) if (k.startsWith("rh." + id + ".clean.")) localStorage.removeItem(k); };
+// Pass counts for one job (answers and stories), or for every job with no id.
+const resetProgress = id => { for (const k of Object.keys(localStorage)) if (id ? k.startsWith("rh." + id + ".clean.") || k.startsWith("rh." + id + ".story.") : /^rh\.[^.]+\.(clean|story)\./.test(k)) localStorage.removeItem(k); };
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 24);
 // ---------- Job: the one you're preparing for (its posting, pay number, why-us, questions), and the others you've added. All in this browser. ----------
 function jobView() {
