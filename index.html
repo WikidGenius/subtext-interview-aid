@@ -60,7 +60,7 @@
   try { pack = JSON.parse(localStorage.getItem("rh.pack")); } catch (e) {}
   let r = pack && Core.merge(pack);
   if (!pack || r.error) {
-    if (pack) { note = "Your saved pack has a problem, so the sample is showing. A copy is kept in Settings, Export. " + r.error; localStorage.setItem("rh.pack.broken", localStorage.getItem("rh.pack")); localStorage.removeItem("rh.pack"); }
+    if (pack) { note = "Your saved pack has a problem, so the sample is showing. A copy is kept in the file from Settings, Save to file. " + r.error; localStorage.setItem("rh.pack.broken", localStorage.getItem("rh.pack")); localStorage.removeItem("rh.pack"); }
     pack = await fetch("sample/pack.json").then(x => x.json()); r = Core.merge(pack);
   }
   Object.assign(window, { PACK: pack, DATA: r.data, PACK_NOTE: note });

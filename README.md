@@ -30,7 +30,20 @@ Prepare:
 
 ## Your data stays in your browser
 
-There's no backend, database or account. Google sign-in is optional and only for Load from a Google Sheet. The app starts on a sample pack for a made-up person (Sam Rivera, invented numbers). Your first edit saves your own copy in this browser's localStorage. Requisition files go in IndexedDB. Settings exports your pack, or your pack plus your progress, as a JSON file, and imports either one back. Clearing the browser's site data deletes everything, so export to keep a copy.
+There's no backend, database or account. Google sign-in is optional and only for Load from a Google Sheet. Everything is kept in this browser's localStorage. Requisition files go in IndexedDB. In Settings, Your stuff, **Save to file** writes one JSON file with your pack, your progress and your settings (never your AI key). **Open** takes that file, a bare pack file, an older progress export, or a Google Sheet address. After any load the app says what came in, like "Loaded 38 stories and 2 jobs from your Sheet", and Settings shows where your pack came from. Clearing the browser's site data deletes everything, so save to a file to keep a copy.
+
+## First run
+
+A new visitor gets a two-step setup instead of the sample:
+
+1. **Your stories.** Three ways in: open a Subtext file or your Google Sheet (that has your jobs too, so it's the only step), paste a resume and let AI draft stories you keep, fix or skip one at a time, or write them from scratch with no AI.
+2. **The job.** Company and role, the posting (link, file or pasted text), and optionally your pay number, why-us and questions. With AI on, it drafts why-us, your questions and extra answers from the posting.
+
+Then it lands on Drill with that job. Your pack starts with the sample's base answers (Me, Team, Craft and the rest) because they need a number to pass the rules. A banner says to rewrite each in your own words from the Map, and proof that pointed at the sample's stories is dropped. **Try the sample first** skips setup. Settings has **Set up my own** to come back to it.
+
+## Settings
+
+Settings shows the everyday choices up top: Your stuff, Interviewer voice, On calls, and AI help. Time limits, Live colors, strict key phrases, the AI model, theme, keyboard shortcuts, defaults and Reset all sit under **Advanced**. Every choice has a default, so you never have to set anything. **On calls** starts on Auto: once the mic is on, it reads your default audio output's name and treats headsets, AirPods, buds and Bluetooth as headphones, anything else as speakers. With headphones, Live suggests Hear the call.
 
 Every save is checked against the content rules (`Core.merge` in `src/core.js`). Each opener needs a number. Every number a story says has to be in its record. Each interview needs three questions for the interviewer. A save that breaks a rule is refused, with the reason.
 
@@ -38,7 +51,7 @@ Every save is checked against the content rules (`Core.merge` in `src/core.js`).
 
 You can keep your pack in a private Google Sheet and load it in one click. The Sheet is the master. The app only reads it, so make changes in the Sheet and click Load again. Load replaces the pack in this browser, so edits made in the app are lost on the next Load.
 
-In Settings, Your pack, paste the Sheet's address and click **Load**. The app remembers the address in this browser. Load is the only thing that talks to Google. It signs you in with Google in the browser, asks for read-only access to your Sheets, reads the tabs, checks them against the content rules and saves the pack. No server is involved, and the sign-in lasts only until the page closes. Nothing contacts Google until you use the Google Sheet field. Then the app loads Google's sign-in script, so the sign-in window can open when you click Load.
+In Settings, Your stuff (or first-run setup, I have stories), paste the Sheet's address and click **Load**. The app remembers the address in this browser. Load is the only thing that talks to Google. It signs you in with Google in the browser, asks for read-only access to your Sheets, reads the tabs, checks them against the content rules and saves the pack. No server is involved, and the sign-in lasts only until the page closes. Nothing contacts Google until you use the Google Sheet field. Then the app loads Google's sign-in script, so the sign-in window can open when you click Load.
 
 ### The Sheet layout
 
@@ -96,7 +109,7 @@ It's a static site. Push to GitHub, then import the repo into Vercel with the de
 
 ## Optional AI
 
-The app works fully without AI. Turn it on in Settings, AI, by signing in with OpenRouter (one click, no key to copy) or by pasting your own Anthropic, OpenAI or OpenRouter key. With it on:
+The app works fully without AI. Turn it on in Settings, AI help, by signing in with OpenRouter (one click, no key to copy) or by pasting your own Anthropic, OpenAI or OpenRouter key. With it on:
 
 - New interview drafts the bits for a job from the requisition, your resume and your stories.
 - A story can be drafted from rough notes.

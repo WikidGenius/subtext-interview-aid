@@ -76,7 +76,7 @@ const MIC_MSG = { "not-allowed": "The microphone is blocked. Click the lock or m
 const micBanner = () => micError ? `<div class="ds-card banner"><div class="row bad"><span class="mi">mic_off</span><div class="body">${MIC_MSG[micError] || micError}</div></div></div>` : "";
 // Hold the mic open for the life of the page. On a file:// page Chrome asks on every recognition start otherwise.
 let held = null;
-const holdMic = () => { if (!held && navigator.mediaDevices) { held = true; navigator.mediaDevices.getUserMedia({ audio: true }).then(s => { held = s; }).catch(() => { held = null; }); } };
+const holdMic = () => { if (!held && navigator.mediaDevices) { held = true; navigator.mediaDevices.getUserMedia({ audio: true }).then(s => { held = s; guessOutput(); }).catch(() => { held = null; }); } };
 const banner = text => `<div class="ds-card banner"><div class="row bad"><span class="mi">mic_off</span><div class="body">${text}</div></div></div>`;
 const noMic = () => !window.isSecureContext ? banner("The microphone only works over HTTPS or on localhost. Open the app from a secure address.")
   : SR ? "" : banner("This browser has no speech recognition. Subtext listens through Chrome or Edge (desktop or Android). Safari's support is partial, and Firefox has none.");
@@ -124,7 +124,7 @@ const editBtn = (kind, id) => `<button type="button" class="ds-button is-small" 
 const showBit = id => { const b = bitById[id]; openDlg(b.title, clName(b.cluster), bitBody(b), b.drill === false ? null : id, b.drill === false ? "" : editBtn("bit", id)); };
 const closeBit = () => dlg.close();
 $("#bit-close").onclick = closeBit; dlg.onclick = e => { if (e.target === dlg) closeBit(); };
-$("#bit-foot").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.id === "bit-drill") { closeBit(); tab = "Drill"; drill.next(dlgBit.id); render(); } else if (b.id === "bit-cancel") closeBit(); else if (b.dataset.edit === "bit") editBit(b.dataset.id); else if (b.dataset.edit === "posting") editPosting(); else if (b.id === "m-new") newInterview(); else if (b.id === "w-go") { store.set("seen", 1); closeBit(); tab = "Drill"; render(); } else if (b.id === "w-how") { store.set("seen", 1); showHow(); } else if (b.dataset.output) { store.set("output", b.dataset.output); closeBit(); paintHear(); const f = afterOutput; afterOutput = null; if (f) f(); } };
+$("#bit-foot").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.id === "bit-drill") { closeBit(); tab = "Drill"; drill.next(dlgBit.id); render(); } else if (b.id === "bit-cancel") closeBit(); else if (b.dataset.edit === "bit") editBit(b.dataset.id); else if (b.dataset.edit === "posting") editPosting(); else if (b.id === "m-new") newInterview(); else if (b.id === "w-go") { store.set("seen", 1); closeBit(); tab = "Drill"; render(); } else if (b.id === "w-how") { store.set("seen", 1); showHow(); } };
 $("#bit-body").addEventListener("click", e => {
   const s = e.target.closest("[data-story]"); if (s) { closeBit(); tab = "Drill"; drill.next(dlgBit ? dlgBit.id : drill.bit && drill.bit.id); drill.deeper(s.dataset.story); render(); return; }
   const ed = e.target.closest("[data-edit]"); if (ed) { if (ed.dataset.edit === "story") editStory(ed.dataset.id); else if (ed.dataset.edit === "bit") editBit(ed.dataset.id); else if (ed.dataset.edit === "posting") editPosting(); }
@@ -224,6 +224,7 @@ function commit(change, btn, msg = "Saved") {
   if (!err) err = Core.merge(p).error;
   if (err) { edMsg("Not saved. " + err); return false; }
   try { localStorage.setItem("rh.pack", JSON.stringify(p)); } catch (e) { edMsg("Not saved. This browser's storage is full."); return false; }
+  const src = store.get("source"); if (src && !src.edited) store.set("source", Object.assign(src, { edited: true }));
   if (btn) btn.disabled = true; toast(msg); setTimeout(() => location.reload(), 600); return true;
 }
 const rawPosting = p => p.postings[POST.id];
@@ -629,12 +630,14 @@ function pipPaint(cls, txt, heard) { if (!pipWin) return; const l = pipWin.docum
 function pipShow(cardEl) { if (!pipWin) return; const c = pipWin.document.getElementById("pip-card"); if (c) { c.innerHTML = cardEl.innerHTML; c.scrollTop = 0; } }
 // ---------- Hear the call: the interviewer's audio from the shared call tab, transcribed on this computer (src/hear-worker.js). ----------
 // Questions then come only from them, so your own answer can't start a card. The model downloads once; the audio never leaves this machine.
-let afterOutput = null;
-function chooseOutput(then) {
-  afterOutput = then;
-  openDlg("How will you hear the interviewer?", "Asked once. Change it in Settings.", `<p>On speakers, the mic hears both of you, so their questions bring up cards.</p><p>On headphones, the mic hears only you. For question cards, turn on Hear the call and share the call's tab. The light and the timer work either way.</p>`, null,
-    `<span class="spacer"></span><button type="button" class="ds-button is-small" data-output="headphones"><span class="mi">headphones</span> Headphones</button><button type="button" class="ds-button is-small is-primary" data-output="speakers"><span class="mi">volume_up</span> Speakers</button>`);
+// On calls: Auto (the default) reads the default audio output's name, Speakers or Headphones are set by hand in Settings.
+let autoOut = { mode: "speakers", label: "" };
+async function guessOutput() {
+  try { const d = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === "audiooutput"), o = d.find(x => x.deviceId === "default") || d[0];
+    if (o && o.label) autoOut = { mode: Core.isHeadphones(o.label) ? "headphones" : "speakers", label: o.label.replace(/^Default - /, "") }; } catch (e) {}
+  paintHear();
 }
+const output = () => store.get("output") === "speakers" || store.get("output") === "headphones" ? store.get("output") : autoOut.mode;
 const hearCall = {
   on: false, worker: null, ready: false, stream: null, ctx: null, buf: [], speaking: false, quiet: 0, busy: false, sent: 0, id: 0, status: "",
   async start() {
@@ -683,7 +686,7 @@ const hearCall = {
 function paintHear() {
   const b = $("#l-hear"); if (b) { b.classList.toggle("is-on", hearCall.on); b.innerHTML = `<span class="mi">${hearCall.on ? "hearing" : "headphones"}</span> ${hearCall.on ? "Hearing the call" : "Hear the call"}`; }
   const s = $("#hear-status"); if (s) s.textContent = hearCall.status;
-  const c = $("#call-banner"); if (c) c.innerHTML = store.get("output") === "headphones" && !hearCall.on ? `<div class="ds-card banner"><div class="row" style="align-items:center"><span class="mi">headphones</span><div class="body">With headphones, the mic can't hear the interviewer, so questions won't bring up cards. Turn on Hear the call. The light and the timer work either way.</div><button type="button" class="ds-button is-small is-primary" data-hear="1">Hear the call</button></div></div>` : "";
+  const c = $("#call-banner"); if (c) c.innerHTML = output() === "headphones" && !hearCall.on ? `<div class="ds-card banner"><div class="row" style="align-items:center"><span class="mi">headphones</span><div class="body">${store.get("output") === "headphones" ? "" : `Auto guessed headphones (${esc(autoOut.label)}). `}With headphones, the mic can't hear the interviewer, so questions won't bring up cards. Turn on Hear the call. The light and the timer work either way.</div><button type="button" class="ds-button is-small is-primary" data-hear="1">Hear the call</button></div></div>` : "";
 }
 function liveView() {
   // Drill's layout, mirrored: the question and its decode on top, the light where Drill's mic is, the earlier questions below.
@@ -756,45 +759,78 @@ function aiSettings() {
   return `${a ? `<div class="row" style="align-items:center"><span class="mi" style="color:var(--status-success-text)">check_circle</span><div class="body">Connected to ${PROVIDER[a.provider]}.</div><button type="button" class="ds-button is-small is-minimal" id="s-ai-off">Disconnect</button></div>`
     : `<div class="actions"><button type="button" class="ds-button is-small is-primary" id="s-or"><span class="mi">login</span> Sign in with OpenRouter</button></div>
     <div class="two"><div class="ds-field"><label class="ds-field-label" for="s-prov">Or use a key from</label>${sel}</div>${field("s-key", "API key", "")}</div>`}
-    ${field("s-model", "Model", a && a.model || "", "input", `optional; blank uses ${a ? AI_MODEL[a.provider] : "each provider's default"}`)}
-    <p class="muted small" style="margin:0">Used by Coach me, Draft the story, How did that go and new-job drafts. Keys stay in this browser, so cap your key's spend on the provider's site. AI never runs in Live.</p>`;
+    <p class="muted small" style="margin:0">It drafts stories from a resume, a job's answers from its posting, and coaching notes. Nothing is sent until you press a button that says so. Keys stay in this browser, so cap your key's spend on the provider's site. AI never runs in Live.</p>`;
 }
+// Where the pack came from, in a line: the sample, a file, or the Sheet (whose next Load replaces edits made here).
+function sourceLine() {
+  if (!localStorage.getItem("rh.pack")) return "You're on the sample, a made-up person. Open your own, or set it up.";
+  const s = store.get("source") || {}, edited = s.edited ? " Edited here since." : "";
+  return s.kind === "sheet" ? `From your Google Sheet.${s.edited ? " Edited here since, and the next Load replaces those edits." : ""}` : s.kind === "file" ? `From ${s.name}.${edited}` : s.kind === "new" ? "Set up here." + edited : "Kept in this browser.";
+}
+// One file holds everything: the pack (so the Sheet tool and Open both read it) plus progress and settings. Never the AI key.
+function saveFile() {
+  const progress = {}; for (const k of Object.keys(localStorage)) if (k.startsWith("rh.") && !["rh.ai", "rh.pack", "rh.source", "rh.loaded"].includes(k)) progress[k] = localStorage.getItem(k);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(Object.assign({}, PACK, { saved: new Date().toISOString(), progress }), null, 1)], { type: "application/json" })); a.download = "subtext.json"; a.click();
+}
+// Every load goes through here: keep the pack, say where it came from, and say what came in after the reload.
+function usePack(pack, source, progress) {
+  if (progress) for (const [k, v] of Object.entries(progress)) if (k.startsWith("rh.") && k !== "rh.ai") localStorage.setItem(k, v);
+  localStorage.setItem("rh.pack", JSON.stringify(pack)); store.set("source", source); store.set("seen", 1);
+  if (!progress || !progress["rh.posting"]) store.set("posting", null);
+  store.set("loaded", source.kind === "new" ? `Ready: ${Core.packCounts(pack)}.` : `Loaded ${Core.packCounts(pack)} from ${source.kind === "sheet" ? "your Sheet" : source.name}.`);
+  location.reload();
+}
+// A file from Save (pack plus progress), a bare pack, or an older progress export ({subtext: 1, data}). Returns an error sentence, or reloads.
+async function openFile(f) {
+  let j; try { j = JSON.parse(await f.text()); } catch (e) { return "That file isn't a Subtext file."; }
+  if (j.subtextPack) { const r = Core.merge(j); if (r.error) return "That pack breaks a rule. " + r.error; const { progress, saved, ...pack } = j; return usePack(pack, { kind: "file", name: f.name }, progress); }
+  if (j.subtext && j.data) { const pack = j.data["rh.pack"] && JSON.parse(j.data["rh.pack"]); if (pack && Core.merge(pack).error) return "The pack in that file breaks a rule. " + Core.merge(pack).error;
+    if (pack) return usePack(pack, { kind: "file", name: f.name }, j.data); for (const [k, v] of Object.entries(j.data)) if (k.startsWith("rh.") && k !== "rh.ai") localStorage.setItem(k, v); return location.reload(); }
+  return "That file isn't a Subtext file.";
+}
+async function openSheet(url) { store.set("sheet", url || null); const r = Core.sheetToPack(await readSheet(url)); if (r.error) throw new Error("The Sheet breaks a rule. " + r.error); usePack(r.pack, { kind: "sheet", url }); }
+// The Open controls, shared by Settings and first-run setup: a file, or a Google Sheet address.
+const openControls = () => `<div class="actions"><label class="ds-button is-small is-primary" for="s-import" tabindex="0" role="button" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="mi">folder_open</span> Open a file</label><input type="file" id="s-import" accept="application/json,.json" hidden></div>
+  <div class="ds-field"><label class="ds-field-label" for="s-sheet">Or a Google Sheet <span class="muted" style="font-weight:400">signs in with Google, read only</span></label><div class="actions" style="flex-wrap:nowrap"><input class="ds-input" id="s-sheet" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(store.get("sheet") || "").replace(/"/g, "&quot;")}"><button type="button" class="ds-button is-small" id="s-sheet-load"><span class="mi">table_view</span> Load</button></div></div>`;
+function wireOpen(fail) {
+  $("#s-import").onchange = async e => { const f = e.target.files[0]; if (f) { const err = await openFile(f); if (err) fail(err); } };
+  const warm = () => { if (GOOGLE_CLIENT_ID) loadGsi().catch(() => {}); };
+  if (store.get("sheet")) warm(); $("#s-sheet").onfocus = warm; $("#s-sheet-load").onpointerenter = warm;
+  $("#s-sheet-load").onclick = async () => { const b = $("#s-sheet-load"); b.disabled = true; try { await openSheet($("#s-sheet").value.trim()); } catch (x) { b.disabled = false; fail(x.message); } };
+}
+let advOpen = false;
 function showSettings(msg, tone = "success") {
   const voices = window.speechSynthesis ? speechSynthesis.getVoices().filter(v => /^en/.test(v.lang)) : [];
   const opt = (v, cur) => `<option value="${esc(v.name)}" ${v.name === cur ? "selected" : ""}>${esc(v.name.replace(/^Microsoft /, ""))}${/Natural|Online/.test(v.name) ? " (neural)" : ""}</option>`;
   const num = (id, label, v, hint) => `<div class="ds-field"><label class="ds-field-label" for="${id}">${label} <span class="muted" style="font-weight:400">${hint}</span></label><input class="ds-input" id="${id}" type="number" value="${v}"></div>`;
+  const out = store.get("output"), mine = !!localStorage.getItem("rh.pack");
   openDlg("Settings", "Kept in this browser.", `<div class="form">
-    ${sec("Interviewer")}<div class="ds-field"><label class="ds-field-label" for="s-voice">Voice</label><select class="ds-select" id="s-voice"><option value="">Best available</option>${voices.map(v => opt(v, S.voice)).join("")}</select>${voices.length ? "" : `<span class="muted" style="font-size:var(--type-size-caption)">No voices listed yet; the browser loads them after the first spoken question.</span>`}</div>
-    ${num("s-rate", "Speed", S.rate, "1 is normal")}
-    ${sec("Time")}<div class="two">${num("s-bit", "Answer limit", S.bitMax, "seconds")}${num("s-story", "Story limit", S.storyMax, "seconds")}</div><div class="two">${num("s-warn", "Live amber at", S.warnAt, "seconds")}${num("s-over", "Live red at", S.overAt, "seconds")}</div>
-    ${sec("Live", "how you hear the interviewer")}<div class="ds-field"><label class="ds-field-label" for="s-output">On calls I use</label><select class="ds-select" id="s-output">${[["", "Not set yet"], ["speakers", "Speakers"], ["headphones", "Headphones"]].map(([v, l]) => `<option value="${v}" ${(store.get("output") || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-    ${sec("Grading")}<label class="ds-check"><input type="checkbox" id="s-strict" ${S.strict ? "checked" : ""}> Key phrases need the exact words <span class="muted">(off: most of them)</span></label>
-    ${sec("Look")}<div class="ds-segmented">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button type="button" data-theme="${v}" aria-pressed="${(store.get("theme") || "auto") === v}">${l}</button>`).join("")}</div>
-    ${sec("AI", "optional, your own account")}${aiSettings()}
-    ${sec("Your pack", localStorage.getItem("rh.pack") ? "your answers, stories and jobs, kept in this browser" : "you're on the sample; your first edit makes it yours")}<div class="actions"><button type="button" class="ds-button is-small" id="s-pack"><span class="mi">download</span> Export pack</button>${localStorage.getItem("rh.pack") ? `<span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-sample" style="color:var(--status-critical-text)">Back to the sample</button>` : ""}</div>
-    <div class="ds-field"><label class="ds-field-label" for="s-sheet">Google Sheet <span class="muted" style="font-weight:400">optional; Load signs in with Google, read only, and replaces this browser's pack with the Sheet</span></label><div class="actions" style="flex-wrap:nowrap"><input class="ds-input" id="s-sheet" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(store.get("sheet") || "").replace(/"/g, "&quot;")}"><button type="button" class="ds-button is-small" id="s-sheet-load"><span class="mi">table_view</span> Load</button></div></div>
-    ${sec("Your progress", "pass counts, settings, the job you're preparing for and your pack, as one file; Import takes this or a pack")}<div class="actions"><button type="button" class="ds-button is-small" id="s-export"><span class="mi">download</span> Export</button><label class="ds-button is-small" for="s-import" tabindex="0" role="button" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="mi">upload</span> Import</label><input type="file" id="s-import" accept="application/json" hidden><span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-wipe" style="color:var(--status-critical-text)">Reset all</button></div>
-    </div>`, null, `<button type="button" class="ds-button is-minimal is-small" id="s-keys">Keyboard</button><button type="button" class="ds-button is-minimal is-small" id="s-reset">Defaults</button><span class="spacer"></span><button type="button" class="ds-button is-small" id="bit-cancel">Cancel</button><button type="button" class="ds-button is-small is-primary" id="s-save"><span class="mi">check</span> Save</button>`, true);
+    ${sec("Your stuff", "your stories and jobs, plus your progress")}<p class="muted small" style="margin:0">${esc(sourceLine())}</p>${openControls()}
+    <div class="actions"><button type="button" class="ds-button is-small" id="s-export"><span class="mi">download</span> Save to file</button>${mine ? "" : `<button type="button" class="ds-button is-small" id="s-setup"><span class="mi">person_add</span> Set up my own</button>`}${mine ? `<span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-sample" style="color:var(--status-critical-text)">Back to the sample</button>` : ""}</div>
+    <p class="muted small" style="margin:0">Save to file keeps everything in one file to open later, on any computer. Your AI key is never in it.</p>
+    ${sec("Interviewer voice")}<div class="two"><div class="ds-field"><label class="ds-field-label" for="s-voice">Voice</label><select class="ds-select" id="s-voice"><option value="">Best available</option>${voices.map(v => opt(v, S.voice)).join("")}</select></div>${num("s-rate", "Speed", S.rate, "1 is normal")}</div>
+    ${sec("On calls", "how you hear the interviewer")}<div class="ds-field"><label class="ds-field-label" for="s-output">I use</label><select class="ds-select" id="s-output">${[["", `Auto (${autoOut.label ? `${autoOut.mode}, from ${autoOut.label}` : "speakers until the mic is on"})`], ["speakers", "Speakers"], ["headphones", "Headphones"]].map(([v, l]) => `<option value="${v}" ${(out === "speakers" || out === "headphones" ? out : "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+    ${sec("AI help", "optional, your own account")}${aiSettings()}
+    <details class="adv"${advOpen ? " open" : ""}><summary>Advanced</summary><div class="form">
+      ${sec("Time")}<div class="two">${num("s-bit", "Answer limit", S.bitMax, "seconds")}${num("s-story", "Story limit", S.storyMax, "seconds")}</div><div class="two">${num("s-warn", "Live amber at", S.warnAt, "seconds")}${num("s-over", "Live red at", S.overAt, "seconds")}</div>
+      ${sec("Grading")}<label class="ds-check"><input type="checkbox" id="s-strict" ${S.strict ? "checked" : ""}> Key phrases need the exact words <span class="muted">(off: most of them)</span></label>
+      ${sec("AI model")}${field("s-model", "Model", ai() && ai().model || "", "input", `optional, blank uses ${ai() ? AI_MODEL[ai().provider] : "each provider's default"}`)}
+      ${sec("Look")}<div class="ds-segmented">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button type="button" data-theme="${v}" aria-pressed="${(store.get("theme") || "auto") === v}">${l}</button>`).join("")}</div>
+      <div class="actions"><button type="button" class="ds-button is-small" id="s-keys">Keyboard</button><button type="button" class="ds-button is-small" id="s-reset">Defaults</button><span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-wipe" style="color:var(--status-critical-text)">Reset all</button></div></div></details>
+    </div>`, null, `<span class="spacer"></span><button type="button" class="ds-button is-small" id="bit-cancel">Cancel</button><button type="button" class="ds-button is-small is-primary" id="s-save"><span class="mi">check</span> Save</button>`, true);
   if (msg) toast(msg, tone);
-  $("#s-export").onclick = () => { const out = {}; for (const k of Object.keys(localStorage)) if (k.startsWith("rh.") && k !== "rh.ai") out[k] = localStorage.getItem(k); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ subtext: 1, exported: new Date().toISOString(), data: out }, null, 1)], { type: "application/json" })); a.download = "subtext-progress.json"; a.click(); };
-  const download = (obj, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: "application/json" })); a.download = name; a.click(); };
-  $("#s-pack").onclick = () => download(PACK, "subtext-pack.json");
-  if ($("#s-sample")) $("#s-sample").onclick = async () => { if (!await ask("Go back to the sample pack?", "Your own answers, stories and jobs are deleted from this browser. Export the pack first to keep it.", "Delete my pack", true)) return; localStorage.removeItem("rh.pack"); store.set("posting", null); location.reload(); };
-  $("#s-import").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text());
-    if (j.subtextPack) { const r = Core.merge(j); if (r.error) return showSettings("That pack breaks a rule: " + r.error, "critical"); localStorage.setItem("rh.pack", JSON.stringify(j)); store.set("posting", null); return location.reload(); }
-    if (!j.subtext || !j.data) throw 0; for (const [k, v] of Object.entries(j.data)) if (k.startsWith("rh.")) localStorage.setItem(k, v); location.reload(); } catch (x) { showSettings("That file isn't a Subtext export or pack.", "critical"); } };
-  const warm = () => { if (GOOGLE_CLIENT_ID) loadGsi().catch(() => {}); };
-  if (store.get("sheet")) warm(); $("#s-sheet").onfocus = warm; $("#s-sheet-load").onpointerenter = warm;
-  $("#s-sheet-load").onclick = async () => { const url = $("#s-sheet").value.trim(); store.set("sheet", url || null); const b = $("#s-sheet-load"); b.disabled = true;
-    try { const r = Core.sheetToPack(await readSheet(url)); if (r.error) throw new Error("The Sheet breaks a rule. " + r.error); localStorage.setItem("rh.pack", JSON.stringify(r.pack)); store.set("posting", null); location.reload(); }
-    catch (x) { showSettings(x.message, "critical"); } };
-  $("#s-wipe").onclick = async () => { if (!await ask("Reset everything?", "Progress, settings and your own pack are deleted from this browser. Export first to keep them.", "Reset all", true)) return; for (const k of Object.keys(localStorage)) if (k.startsWith("rh.")) localStorage.removeItem(k); location.reload(); };
+  dlg.querySelector("details.adv").ontoggle = e => { advOpen = e.target.open; };
+  $("#s-export").onclick = saveFile;
+  wireOpen(m => toast(m, "critical"));
+  if ($("#s-setup")) $("#s-setup").onclick = () => onboarding();
+  if ($("#s-sample")) $("#s-sample").onclick = async () => { if (!await ask("Go back to the sample pack?", "Your own answers, stories and jobs are deleted from this browser. Save to file first to keep them.", "Delete my pack", true)) return; for (const k of ["rh.pack", "rh.source"]) localStorage.removeItem(k); store.set("posting", null); location.reload(); };
+  $("#s-wipe").onclick = async () => { if (!await ask("Reset everything?", "Progress, settings and your own pack are deleted from this browser. Save to file first to keep them.", "Reset all", true)) return; for (const k of Object.keys(localStorage)) if (k.startsWith("rh.")) localStorage.removeItem(k); location.reload(); };
   if ($("#s-key")) $("#s-key").type = "password";
   if ($("#s-or")) $("#s-or").onclick = () => openRouterSignIn();
   if ($("#s-ai-off")) $("#s-ai-off").onclick = () => { localStorage.removeItem("rh.ai"); showSettings("Disconnected"); };
   $("#s-save").onclick = () => {
     const key = $("#s-key") && $("#s-key").value.trim(), model = $("#s-model").value.trim(), cur = store.get("ai");
-    if (key) store.set("ai", { provider: $("#s-prov").value, key, model }); else if (cur) store.set("ai", Object.assign(cur, { model })); Object.assign(S, { voice: $("#s-voice").value, rate: +$("#s-rate").value || 1, bitMax: +$("#s-bit").value || 45, storyMax: +$("#s-story").value || 75, warnAt: +$("#s-warn").value || 40, overAt: +$("#s-over").value || 60, strict: $("#s-strict").checked }); store.set("output", $("#s-output").value || null); store.set("settings", S); closeBit(); toast("Settings saved"); };
+    if (key) store.set("ai", { provider: $("#s-prov").value, key, model }); else if (cur) store.set("ai", Object.assign(cur, { model })); Object.assign(S, { voice: $("#s-voice").value, rate: +$("#s-rate").value || 1, bitMax: +$("#s-bit").value || 45, storyMax: +$("#s-story").value || 75, warnAt: +$("#s-warn").value || 40, overAt: +$("#s-over").value || 60, strict: $("#s-strict").checked }); store.set("output", $("#s-output").value || null); store.set("settings", S); closeBit(); paintHear(); toast("Settings saved"); };
   $("#s-reset").onclick = () => { Object.assign(S, DEFAULTS); store.set("settings", S); showSettings("Back to the defaults"); };
   $("#s-keys").onclick = showKeys;
   dlg.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { store.set("theme", b.dataset.theme); applyTheme(); showSettings(); });
@@ -857,7 +893,7 @@ $("#view").onclick = e => {
   else if (id === "l-float") floatLive();
   else if (id === "l-notes") { navigator.clipboard.writeText(notesText()).then(() => toast("Notes copied"), () => toast("Couldn't copy", "critical")); }
   else if (id === "m-newbit") editBit(null, true); else if (id === "m-req") { tab = "Job"; render(); } else if (id === "m-new") newInterview(); else if (id === "st-new") editStory();
-  else if (id === "l-toggle") { if (live.on) live.stop(); else if (!store.get("output")) chooseOutput(() => live.start()); else live.start(); }
+  else if (id === "l-toggle") { if (live.on) live.stop(); else live.start(); }
   else if (id === "l-new") live.newQuestion(); else if (id === "l-hear" || e.target.closest("[data-hear]")) { hearCall.on ? hearCall.stop() : hearCall.start(); }
   else if (e.target.closest("[data-alt]")) live.swap(e.target.closest("[data-alt]"));
 };
@@ -903,7 +939,7 @@ async function jobClick(b) {
   if (b.id === "r-open") { const f = await fileGet("req." + POST.id).catch(() => null); if (!f) return toast("The file isn't in this browser anymore. Add it again in Edit.", "critical"); const u = URL.createObjectURL(f); window.open(u, "_blank", "noopener"); setTimeout(() => URL.revokeObjectURL(u), 60000); }
   else if (b.dataset.switch) { store.set("posting", b.dataset.switch); location.reload(); }
   else if (b.dataset.reset) { if (!await ask("Reset progress?", "The pass counts for this job go back to zero.", "Reset")) return; resetProgress(b.dataset.reset); header(); render(); toast("Progress reset"); }
-  else if (b.dataset.remove) { const id = b.dataset.remove; if (!await ask(`Remove ${PACK.postings[id].name}?`, "This can't be undone. Export from Settings first to keep a copy.", "Remove", true)) return;
+  else if (b.dataset.remove) { const id = b.dataset.remove; if (!await ask(`Remove ${PACK.postings[id].name}?`, "This can't be undone. Use Save to file in Settings first to keep a copy.", "Remove", true)) return;
     if (commit(p => { delete p.postings[id]; }, b, "Removed")) { fileDel("req." + id).catch(() => {}); resetProgress(id); if (POST.id === id) store.set("posting", null); } }
 }
 const blankPosting = (company, role) => ({ id: slug(company), name: `${company}, ${role}`, company, role, about: "", notes: [], target: "$000K", fallback: "If ... is the budget, I'd want to see ...",
@@ -964,10 +1000,10 @@ ${stories.slice(0, 12000)}
 `;
 }
 const DRAFT_FIELDS = ["title", "asks", "real", "opener", "body", "truth", "keys", "proof", "max", "cluster"];
-function fromDraft(d, company, role) {
+function fromDraft(d, company, role, stories = PACK.stories) {
   const t = Object.assign(blankPosting(company, d.role || role), { about: d.about || "", notes: (d.fit || []).map(f => `${f.rating || ""}: ${f.requirement || ""}. ${f.why || ""}`.trim()),
     why_us: d.why_us && d.why_us.opener ? d.why_us : blankPosting(company, role).why_us, kill: d.kill || "",
-    extra: (d.extra || []).map(x => Object.assign({ keys: [], body: "" }, x, { proof: (x.proof || []).filter(s => typeof s === "string" && PACK.stories[s]) })) });
+    extra: (d.extra || []).map(x => Object.assign({ keys: [], body: "" }, x, { proof: (x.proof || []).filter(s => typeof s === "string" && stories[s]) })) });
   const qs = (d.questions || []).slice(0, 3); if (qs.length) t.questions = qs.concat(t.questions).slice(0, 3);
   const ids = new Set([...PACK.content.bits.map(b => b.id), ...t.extra.map(x => x.id)]);
   t.overrides = Object.fromEntries(Object.entries(d.overrides || {}).filter(([k]) => ids.has(k)).map(([k, o]) => [k, Object.fromEntries(Object.entries(o).filter(([f]) => DRAFT_FIELDS.includes(f)))]));
@@ -990,12 +1026,108 @@ const applyTheme = () => { const t = store.get("theme") || "auto"; document.docu
 darkMQ.addEventListener("change", applyTheme); applyTheme();
 render();
 openRouterReturn();
+// ---------- First-run setup: stories first (open them, draft them from a resume, or write them), then the job, then Drill. ----------
+// Nothing is kept until Finish, which builds a pack from the sample's base answers (Core.freshPack) and checks it like any save.
+const ob = { stories: {}, queue: [], i: 0, resume: "" };
+const obFoot = (left, right) => `${left}<span class="muted" id="ed-msg"></span><span class="spacer"></span>${right}`;
+const obBtn = (id, label, primary) => `<button type="button" class="ds-button is-small${primary ? " is-primary" : ""}" id="${id}">${label}</button>`;
+function onboarding() {
+  ob.stories = {}; ob.queue = []; ob.i = 0; ob.resume = "";
+  const opt = (id, icon, title, text) => `<button type="button" class="ob-opt" id="${id}"><span class="mi">${icon}</span><span><b>${title}</b><span class="muted">${text}</span></span></button>`;
+  openDlg("Set up Subtext", "Step 1 of 2: your job stories. Every answer you practice is backed by one.", `<div class="ob">${opt("ob-have", "folder_open", "I have stories", "Open a Subtext file or your Google Sheet.")}${opt("ob-resume", "description", "I have a resume", "AI drafts stories from it. You keep, fix or skip each one.")}${opt("ob-new", "edit_note", "Start from scratch", "Write them one at a time. No AI needed.")}</div>`, null,
+    obFoot(`<button type="button" class="ds-button is-small is-minimal" id="ob-sample">Try the sample first</button>`, ""), true);
+  $("#ob-sample").onclick = () => { store.set("seen", 1); closeBit(); };
+  $("#ob-have").onclick = obHave; $("#ob-resume").onclick = obResume; $("#ob-new").onclick = () => { ob.queue = []; obStory(); };
+}
+function obHave() {
+  openDlg("Open your stories", "Step 1 of 2. A file from Save to file, a pack file, or your Google Sheet. It has your jobs too, so this is the only step.", `<div class="form">${openControls()}</div>`, null, obFoot(obBtn("ob-back", "Back"), ""), true);
+  wireOpen(m => edMsg(m)); $("#ob-back").onclick = onboarding;
+}
+const storiesPrompt = resume => `Turn this resume into job stories for interview practice: one story per real accomplishment that has a result, up to 10. Use only facts and numbers in the resume. Never invent any.
+Return ONLY JSON: {"stories": [{"title": "a few words", "Situation": "what was going on", "Action": "what the candidate did, first person", "Result": "what changed, with the numbers", "Lesson": "one line", "say": "the story as the candidate would say it in under a minute, first person, opening with the result and its number, two or three key phrases in *asterisks*"}]}
+Every number in "say" must also appear in Situation, Action or Result. ${STYLE}
+RESUME:
+${resume.slice(0, 12000)}`;
+function obResume() {
+  const a = ai();
+  openDlg("Draft stories from your resume", "Step 1 of 2. Paste your resume. AI drafts the stories, then you go through them one at a time.", `<div class="form">
+    ${a ? "" : `<div class="ds-card banner"><div class="row" style="align-items:center"><span class="mi">auto_awesome</span><div class="body">This needs AI, on your own account. Sign in with OpenRouter, or add a key in Settings, AI help.</div><button type="button" class="ds-button is-small is-primary" id="ob-or">Sign in with OpenRouter</button></div></div>`}
+    ${field("ob-text", "Your resume", ob.resume, "textarea", "paste the text")}<label class="ds-button is-small" for="ob-file" tabindex="0" role="button"><span class="mi">upload_file</span> Or open a text file</label><input type="file" id="ob-file" accept=".txt,.md,text/plain" hidden>
+    <p class="muted small" style="margin:0">For a PDF or Word resume, open it and copy the text in.</p></div>`, null, obFoot(obBtn("ob-back", "Back"), a ? `<button type="button" class="ds-button is-small is-primary" id="ob-draft"><span class="mi">auto_awesome</span> Draft my stories</button>` : ""), true);
+  $("#ob-text").rows = 10; $("#ob-back").onclick = onboarding;
+  $("#ob-file").onchange = async e => { const f = e.target.files[0]; if (f) $("#ob-text").value = await f.text(); };
+  if ($("#ob-or")) $("#ob-or").onclick = () => openRouterSignIn();
+  if ($("#ob-draft")) $("#ob-draft").onclick = async e => {
+    const btn = e.currentTarget, text = (ob.resume = $("#ob-text").value.trim()); if (!text) return edMsg("Paste your resume first.");
+    const prompt = storiesPrompt(text); if (!await aiOK("resume", prompt)) return;
+    btn.disabled = true; edMsg("Drafting, this takes a minute", "muted");
+    try { const d = await aiJSON(prompt); ob.queue = (d.stories || []).filter(x => x && x.title); ob.i = 0; if (!ob.queue.length) throw new Error("No stories came back. Try again, or start from scratch."); obStory(); }
+    catch (x) { btn.disabled = false; edMsg(x.message); }
+  };
+}
+// One story at a time: a draft from the resume to keep or skip, or a blank one to write.
+function obStory() {
+  const review = ob.queue.length > 0, s = review ? ob.queue[ob.i] : {}, n = Object.keys(ob.stories).length;
+  openDlg(review ? `Story ${ob.i + 1} of ${ob.queue.length}` : n ? `Story ${n + 1}` : "Your first story", review ? "Step 1 of 2. Read it, fix anything that isn't true, then keep it or skip it." : "Step 1 of 2. A time you made something better. What was going on, what you did, what changed. Numbers make it land.",
+    `<div class="form">${field("e-title", "Title", s.title || "", "input", "a few words you'll recognize")}${REC_FIELDS.filter(([k]) => k !== "Follow-up").map(([k, hint]) => field("e-" + k, k, s[k] || "", "textarea", hint)).join("")}
+    ${field("e-say", "Say it in a minute", s.say || "", "textarea", "optional, blank uses the Result. *Asterisks* mark key phrases")}</div>`, null,
+    obFoot(review ? obBtn("ob-skip", "Skip") : n ? obBtn("ob-job", `Done, ${Core.packCounts({ stories: ob.stories }).replace(/ and .*/, "")}`) : obBtn("ob-back", "Back"),
+      review ? obBtn("ob-keep", `<span class="mi">check</span> Keep`, true) : obBtn("ob-more", "Add another") + obBtn("ob-next", "Next: the job", true)), true);
+  const keep = () => {
+    const rec = { title: $("#e-title").value.trim(), say: $("#e-say").value.trim() };
+    for (const [k] of REC_FIELDS) { const el = $("#e-" + k); if (el && el.value.trim()) rec[k] = el.value.trim(); }
+    if (!rec.title) return edMsg("The story needs a title."), false;
+    if (!rec.say && !rec.Result) return edMsg("Fill in the Result, or what you'd say."), false;
+    if (!rec.say) delete rec.say;
+    const miss = Core.storyNumbers(rec); if (miss.length) return edMsg(`It says ${miss.join(", ")}, which isn't in its record.`), false;
+    let i = 1; while (ob.stories["S" + String(i).padStart(2, "0")]) i++; ob.stories["S" + String(i).padStart(2, "0")] = rec; return true;
+  };
+  const next = () => { ob.i++; if (ob.i < ob.queue.length) return obStory(); ob.queue = []; Object.keys(ob.stories).length ? obJob() : (obStory(), edMsg("Keep at least one, or write one.")); };
+  if (review) { $("#ob-keep").onclick = () => keep() && next(); $("#ob-skip").onclick = next; return; }
+  if ($("#ob-back")) $("#ob-back").onclick = onboarding; if ($("#ob-job")) $("#ob-job").onclick = obJob;
+  $("#ob-more").onclick = () => keep() && obStory(); $("#ob-next").onclick = () => keep() && obJob();
+}
+function obJob() {
+  const a = ai();
+  openDlg("The job", "Step 2 of 2. The job you're preparing for. You can change all of it later on the Job page.", `<div class="form">
+    <div class="two">${field("m-company", "Company", "")}${field("m-role", "Role title", "")}</div>${reqFields()}
+    ${a ? `<label class="ds-check"><input type="checkbox" id="b-on" checked> Draft why-us, my questions and any extra answers from the posting with AI</label>` : ""}
+    <div id="ob-hand">${sec("By hand", a ? "used when AI is off" : "optional, fill in later on the Job page")}${field("m-target", "Pay number", "", "input", "what you'll ask for, like $150K")}${field("m-why", "Why this company", "", "input", "one sentence with a number or a fact you can prove")}${[1, 2, 3].map(i => field("m-q" + i, i === 1 ? "Your questions for them" : "", "")).join("")}</div></div>`, null,
+    obFoot(obBtn("ob-back", "Back"), `<button type="button" class="ds-button is-small is-primary" id="ob-finish"><span class="mi">check</span> Finish</button>`), true);
+  wireReq();
+  const sync = () => { $("#ob-hand").hidden = !!($("#b-on") && $("#b-on").checked); }; if ($("#b-on")) { $("#b-on").onchange = sync; sync(); }
+  $("#ob-back").onclick = () => { ob.queue = []; obStory(); };
+  $("#ob-finish").onclick = async e => {
+    const btn = e.currentTarget, company = $("#m-company").value.trim(), role = $("#m-role").value.trim() || "Role", pid = slug(company), draft = !!$("#b-on") && $("#b-on").checked;
+    if (!pid) return edMsg("Company name needed.");
+    if (draft && !$("#r-text").value.trim()) return edMsg("Paste the job description text to draft from it.");
+    btn.disabled = true; const req = await readReq(pid); btn.disabled = false; if (typeof req === "string") return edMsg(req);
+    let P = Object.assign(blankPosting(company, role), { req });
+    if (draft) {
+      const prompt = draftPrompt(req.text, ob.resume, Object.values(ob.stories).map(s => `${s.title}: ${s.Result || s.say || ""}`).join("\n")); if (!await aiOK("draft", prompt)) return;
+      btn.disabled = true; edMsg("Drafting, this takes a minute", "muted");
+      try { P = Object.assign(fromDraft(await aiJSON(prompt), company, role, ob.stories), { req }); } catch (x) { btn.disabled = false; return edMsg(x.message); }
+    } else {
+      const v = id => $(id).value.trim();
+      if (v("#m-target")) P.target = v("#m-target"); if (v("#m-why")) P.why_us.opener = v("#m-why");
+      [1, 2, 3].forEach(i => { if (v("#m-q" + i)) P.questions[i - 1] = v("#m-q" + i); });
+    }
+    let pack = Core.freshPack(PACK, ob.stories, P), err = Core.merge(pack).error;
+    if (err && draft) { P.extra = []; P.overrides = {}; err = Core.merge(pack).error; }  // the drafted answers broke a rule: keep why-us and the questions
+    btn.disabled = false; if (err) return edMsg("Not saved. " + err);
+    usePack(pack, { kind: "new" }, { "rh.posting": JSON.stringify(pid) });
+  };
+}
+
 // First run: three lines on what this is, then straight into a drill.
 function welcome() {
   const step = (icon, title, text) => `<div class="wstep"><span class="mi fill">${icon}</span><div><b>${title}</b><div class="muted">${text}</div></div></div>`;
   openDlg("subtext", "Hear what they're asking. Say what you mean.", `<div class="welcome">${step("translate", "Decode", "Every question has a real question under it. Each card shows both.")}${step("mic", "Drill", "Say the answer out loud. It's graded on a number up front, the time, no inside-voice phrases, and the exit line. Three clean passes and it's yours.")}${step("sensors", "Live", "On the call, one light and a feed. Each question that lands brings up its bit.")}${step("work", "Your job and your stories", "This is a sample for a made-up person. Add the job you're interviewing for in Job (the posting, your pay number, your questions) and your own stories in Stories. Everything stays in this browser.")}</div><p class="muted small">Listening needs Chrome or Edge and a microphone you allow. Safari's support is partial.</p>`, null,
     `<button type="button" class="ds-button is-small" id="w-how">How it works</button><span class="spacer"></span><button type="button" class="ds-button is-small is-primary" id="w-go"><span class="mi">mic</span> Start drilling</button>`);
 }
-if (!store.get("seen")) welcome();
+// First run with no pack of your own: set it up (stories, then the job). With a pack but never opened: the three-line welcome.
+if (!store.get("seen")) localStorage.getItem("rh.pack") ? welcome() : onboarding();
+const loaded = store.get("loaded"); if (loaded) { localStorage.removeItem("rh.loaded"); toast(loaded); }
+if (PACK.starter && !store.get("starterok")) { $("#note").innerHTML = `<div class="page"><div class="ds-card banner"><div class="row"><span class="mi">edit_note</span><div class="body">Your answers start from the sample's, written for a made-up person. Make each one yours: open it on the Map, then Edit.</div><button type="button" class="ds-button is-icon is-small" aria-label="Dismiss"><span class="mi">close</span></button></div></div></div>`; $("#note button").onclick = () => { store.set("starterok", 1); $("#note").innerHTML = ""; }; }
 if (window.PACK_NOTE) { $("#note").innerHTML = `<div class="page"><div class="ds-card banner"><div class="row bad"><span class="mi">error</span><div class="body">${esc(window.PACK_NOTE)}</div><button type="button" class="ds-button is-icon is-small" aria-label="Dismiss"><span class="mi">close</span></button></div></div></div>`; $("#note button").onclick = () => { $("#note").innerHTML = ""; }; }
 const boot = $("#boot"); if (boot) { boot.classList.add("done"); setTimeout(() => boot.remove(), 500); }

@@ -66,4 +66,16 @@ t("sheet: an unknown posting is named", () => assert.match(sheet(s => { s.Rappor
 t("sheet: three questions per interview names the Postings row", () => assert.match(sheet(s => { s.Postings[1][C.SHEET.Postings.indexOf("question 3")] = ""; }).error, /^Postings, row 2: .*three questions/));
 t("sheet: a posting row with a shared id overrides only its filled cells", () => { const p = sheet(s => { const r = C.SHEET.Answers.map(() => ""); r[0] = "lumen"; r[1] = "intro"; r[C.SHEET.Answers.indexOf("real")] = "Changed?"; s.Answers.push(r); }).pack; assert.deepEqual(p.postings.lumen.overrides.intro, { real: "Changed?" }); });
 
+// A new person's first pack: sample base answers, their stories, their job.
+const myJob = Object.assign(JSON.parse(JSON.stringify(sample.postings.lumen)), { id: "acme", extra: [], overrides: {}, rapport: [] });
+t("freshPack: passes the rules, drops proof to sample stories, keeps the person's own", () => {
+  const p = C.freshPack(sample, { S01: { title: "Mine", Result: "Cut churn 5%." } }, myJob);
+  assert.equal(C.merge(p).error, undefined); assert.ok(p.starter);
+  assert.ok(p.content.bits.every(b => (b.proof || []).every(id => id === "S01")));
+  assert.deepEqual(Object.keys(p.postings), ["acme"]); assert.equal(sample.content.bits.some(b => (b.proof || []).length), true);
+});
+t("packCounts: plural words", () => { assert.equal(C.packCounts(sample), "4 stories and 1 job"); assert.equal(C.packCounts({ stories: { a: 1 }, postings: { a: 1, b: 1 } }), "1 story and 2 jobs"); });
+
+t("isHeadphones: headset names yes, speakers and blank no", () => { for (const l of ["Default - Headphones (Realtek)", "AirPods Pro", "Jabra Evolve Headset", "Galaxy Buds2", "Bluetooth Audio"]) assert.equal(C.isHeadphones(l), true, l); for (const l of ["Speakers (Realtek Audio)", "", undefined, "MacBook Pro Speakers"]) assert.equal(C.isHeadphones(l), false, String(l)); });
+
 console.log(`core tests: ${n} passed`);

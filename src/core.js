@@ -216,6 +216,20 @@ const Core = (() => {
     } catch (e) { return { error: e.message }; }
   }
 
-  return { esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, summary, saidAfter, storyNumbers, merge, SHEET, packToSheet, sheetToPack };
+  // A new person's first pack: the sample's base answers and phrases (marked starter, to rewrite in their words),
+  // their own stories, and their first job. Proof that points at a sample story is dropped.
+  function freshPack(sample, stories, posting) {
+    const content = JSON.parse(JSON.stringify(sample.content));
+    for (const b of content.bits) if (b.proof) b.proof = b.proof.filter(id => stories[id]);
+    return { subtextPack: 1, about: "", starter: true, content, stories, postings: { [posting.id]: posting } };
+  }
+  // "38 stories and 2 jobs"
+  const count = (o, one, many) => { const n = Object.keys(o || {}).length; return `${n} ${n === 1 ? one : many}`; };
+  const packCounts = p => `${count(p.stories, "story", "stories")} and ${count(p.postings, "job", "jobs")}`;
+
+  // On calls, Auto: the default audio output's name says headphones or not. No name (no mic permission yet) means speakers.
+  const isHeadphones = label => /headphone|headset|airpods|buds|earphone|earbud|bluetooth/i.test(label || "");
+
+  return { isHeadphones, freshPack, packCounts, esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, summary, saidAfter, storyNumbers, merge, SHEET, packToSheet, sheetToPack };
 })();
 if (typeof module !== "undefined") module.exports = Core;

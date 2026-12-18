@@ -343,3 +343,15 @@ button.drop b{display:block}
 #hear-status:empty{display:none}
 @media (max-width:760px){#l-new{display:none}}
 .livecard .light.idle{font-size:12px}
+
+/* first-run setup and Settings' Advanced */
+.ob{display:grid;gap:10px}
+.ob-opt{display:flex;gap:14px;align-items:flex-start;text-align:left;padding:14px 16px;border:1px solid var(--border-strong);border-radius:var(--radius-control);background:var(--surface-1, transparent);color:inherit;font:inherit;cursor:pointer}
+.ob-opt:hover{background:var(--surface-tinted)}
+.ob-opt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ob-opt .mi{color:var(--accent-text);font-size:26px;flex:none;margin-top:2px}
+.ob-opt b{display:block;margin-bottom:2px}
+.ob-opt .muted{display:block}
+details.adv{border-top:1px solid var(--border-subtle, var(--border-strong));padding-top:var(--space-3)}
+details.adv summary{cursor:pointer;font-weight:var(--type-weight-semibold);color:var(--accent-text)}
+details.adv[open] summary{margin-bottom:var(--space-3)}

@@ -29,7 +29,7 @@ Vercel, linked to this GitHub repo. Every push to `main` deploys production at h
 ## Rules
 
 - **A user's own pack never enters the repo, a deploy, or any shared place.** Packs hold real stories, pay targets and job postings. Only `sample/pack.json` ships. `.gitignore` blocks `*-pack.json`, `*.pack.json`, `pack.local.json`, `content/` and `sheet-csv/`. Test with the sample pack. Never commit a real one, even briefly.
-- **The app sends nothing anywhere unless the user turns it on.** User data stays in the browser (localStorage keys start `rh.`, requisition files in IndexedDB "subtext"). Only these reach out, and only after the user acts: AI (Settings, AI, the user's own key, and the browser asks first), Load from a Google Sheet (Google sign-in, read only), and Hear the call (it downloads the speech model from jsDelivr and Hugging Face).
+- **The app sends nothing anywhere unless the user turns it on.** User data stays in the browser (localStorage keys start `rh.`, requisition files in IndexedDB "subtext"). Only these reach out, and only after the user acts: AI (Settings, AI help, the user's own key, and the browser asks first), Load from a Google Sheet (Google sign-in, read only), and Hear the call (it downloads the speech model from jsDelivr and Hugging Face).
 - **The Google Sheet is read only.** There's no write-back yet. The OAuth client ID in `src/app.js` (`GOOGLE_CLIENT_ID`) is public by design and only works from the addresses listed in its Google Cloud client.
 - **Writing style for user-facing text:** plain words, no em dashes, no semicolons. In the UI the unit is an "answer", not a "bit". Code still says `bits` internally.
 - **Brand:** the "Decoder" mark. Colors: Ink `#15171C`, Paper `#F5F3EE`, Signal `#EE5019`. Bricolage Grotesque 800 for display type. Ugh, the character, faces the content: mirrored when he sits on the right.
@@ -38,4 +38,6 @@ Vercel, linked to this GitHub repo. Every push to `main` deploys production at h
 
 - **Google client ID** is set for the live site and localhost:8765. Another address needs its own origin added in the Google Cloud client, or its own client ID.
 - **Hear the call** has only been tested on recorded audio, not on a real call. Tab audio capture and Picture-in-Picture need a real check.
+- **First-run setup** (`onboarding()` in `src/app.js`) builds a pack with `Core.freshPack`: the sample's base answers marked `starter`, the person's stories and one job. The starter banner asks them to rewrite the base answers. The resume path (`storiesPrompt`) hasn't been tried against a real AI provider.
+- **On calls, Auto** reads the default output device name (`Core.isHeadphones`). Device names only appear after mic permission, so before that it assumes speakers.
 - **Sheet write-back** (saving app edits to the Sheet) isn't built. Today, edits made in the app are replaced on the next Load.
