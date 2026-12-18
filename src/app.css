@@ -38,7 +38,7 @@ mark.grab.held{animation:none;background-size:100% 100%}
 .wordmark{margin-left:-10px}
 .wordmark .wm{height:23px;width:auto;display:block}
 .ds-sidebar-mark{background:none}
-.ds-sidebar-mark .dec{width:25px;height:auto;aspect-ratio:44/40;display:block}
+.ds-sidebar-mark .dec{width:27px;height:auto;aspect-ratio:48/40;display:block}
 /* Shell */
 .ds-sidebar-foot{gap:var(--space-3)}
 .foot-posting{padding:0 8px}
