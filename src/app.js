@@ -1,9 +1,9 @@
 // DATA is the merged pack (Core.merge), PACK the raw pack it came from. index.html loads both before this file.
 const DATA = window.DATA, PACK = window.PACK;
-// Practice first (what you do every day), then the prep that feeds it. sub is the one line under each page title that says what the page is for.
+// Practice first (what you do every day), then the real call, then the prep that feeds both. sub is the one line under each page title that says what the page is for.
 const TABS = [
   { id: "Drill", icon: "mic", group: "Practice", sub: "The interviewer asks, you answer out loud, Subtext grades it. Three clean passes and the answer is yours." },
-  { id: "Live", icon: "sensors", group: "Practice", sub: "For the real call. Press Start when it connects. Each question that lands brings up its answer." },
+  { id: "Live", icon: "sensors", group: "Interview", sub: "For the real call. Press Start when it connects. Each question that lands brings up its answer." },
   { id: "Map", icon: "bubble_chart", group: "Prepare", sub: "Every answer for this job, grouped by what they're really asking. Click one to read or edit it." },
   { id: "Stories", icon: "auto_stories", group: "Prepare", sub: "The job stories that back your answers up. When they say \"tell me more\", this is what you tell." },
   { id: "Job", icon: "work", group: "Prepare", sub: "The job you're preparing for: the posting, your pay number, and what you'll ask them." }];
@@ -833,7 +833,7 @@ function render() {
   if (tab !== "Drill") drill.stop();
   const v = $("#view"); v.innerHTML = { Drill: drillView, Map: mapView, Live: liveView, Stories: storiesView, Job: jobView }[tab](); if (tab === "Live") paintHear(); v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter");
   const navBtn = t => `<button type="button" class="ds-nav-item" ${t.id === tab ? 'aria-current="page"' : ""} data-tab="${t.id}" title="${t.id}"><span class="mi${t.id === tab ? " fill" : ""}">${t.icon}</span><span class="ds-nav-label">${t.id}</span></button>`;
-  $("#nav").innerHTML = ["Practice", "Prepare"].map(g => `<div class="ds-nav-section"><div class="ds-nav-section-label">${g}</div>${TABS.filter(t => t.group === g).map(navBtn).join("")}</div>`).join("");
+  $("#nav").innerHTML = ["Practice", "Interview", "Prepare"].map(g => `<div class="ds-nav-section"><div class="ds-nav-section-label">${g}</div>${TABS.filter(t => t.group === g).map(navBtn).join("")}</div>`).join("");
   shell.classList.remove("is-drawer-open"); $("#main").scrollTop = 0; header();
 }
 $("#nav").onclick = e => { const b = e.target.closest("button"); if (!b) return; tab = b.dataset.tab; render(); };

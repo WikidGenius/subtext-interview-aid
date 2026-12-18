@@ -13,10 +13,13 @@ Subtext is an interview rehearsal app. The interviewer asks a question out loud,
 
 ## Screens
 
-The sidebar has two groups. Practice:
+The sidebar has three groups. Practice:
 
 - **Drill** asks one question at a time and grades your answer. The question appears word by word as it's spoken. Easy then shows what they really mean and a hint (a few key phrases and the story they come from), Medium shows only what they mean, and Hard shows just the question. Go deeper drills the story behind the answer, and Mock five runs five in a row.
-- **Live** is for the call, with the same layout as Drill on Easy, plus the rest of the answer and the story behind it. Each question gets one card, captioned as it's heard. Once you start answering, Live stays quiet until you pause, so your own answer can't start a new card. If a card lands on the wrong answer, the two buttons under the question swap it. New question (or N) tells Live they've asked something new. The light sits in a bar pinned to the bottom of the window, and Float puts it over the video call.
+
+Interview:
+
+- **Live** is for the real call, with the same layout as Drill on Easy, plus the rest of the answer and the story behind it. Each question gets one card, captioned as it's heard. Once you start answering, Live stays quiet until you pause, so your own answer can't start a new card. If a card lands on the wrong answer, the two buttons under the question swap it. New question (or N) tells Live they've asked something new. The light sits in a bar pinned to the bottom of the window, and Float puts it over the video call.
 - **Hear the call** (on Live) is for headphones, or for better accuracy. You share the call's tab, and Live hears the interviewer directly instead of through your mic, so questions come only from them. A speech model transcribes their audio in your browser. Nothing is sent anywhere. The first time, the model (about 100 MB) downloads from Hugging Face, and the browser keeps it. Live asks once whether you use speakers or headphones.
 
 Prepare:
