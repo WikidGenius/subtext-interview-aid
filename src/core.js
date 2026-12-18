@@ -34,7 +34,7 @@ const Core = (() => {
     const hits = banned.filter(b => b.re.test(text)).map(b => b.label);
     const max = bit.max || 45;
     const checks = [
-      { ok: NUM.test(first), label: "Number in the opener", detail: NUM.test(first) ? "" : "The first sentence had no number." },
+      ...(bit.num === false ? [] : [{ ok: NUM.test(first), label: "Number in the opener", detail: NUM.test(first) ? "" : "The first sentence had no number." }]),
       { ok: seconds <= max, label: `Under ${max} seconds`, detail: `${seconds.toFixed(0)}s` },
       { ok: hits.length === 0, label: "No inside-voice phrases", detail: hits.join(", ") },
     ];

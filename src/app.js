@@ -21,7 +21,7 @@ const storyOf = sid => ({ id: "story:" + sid, sid, title: STORY[sid].title, open
 const clName = id => CL.find(c => c.id === id).name;
 let tab = "Drill";
 // Settings, stored in this browser. Defaults are the technique's numbers; change them in the gear dialog.
-const DEFAULTS = { voice: "", rate: 1.02, bitMax: 45, storyMax: 75, strict: false, warnAt: 40, overAt: 60 };
+const DEFAULTS = { voice: "", rate: 1.02, bitMax: 45, storyMax: 75, strict: false, autoCoach: false, warnAt: 40, overAt: 60 };
 const S = Object.assign({}, DEFAULTS, store.get("settings") || {});
 
 // ---------- progress (the only thing stored), keyed by posting ----------
@@ -148,9 +148,10 @@ async function aiText(prompt) {
   } catch (e) { throw new Error(`Couldn't reach ${PROVIDER[a.provider]}. Check the connection and try again.`); }
   const j = await r.json().catch(() => ({})), err = j.error && (j.error.message || (typeof j.error === "string" ? j.error : ""));
   if (!r.ok) throw new Error(`${PROVIDER[a.provider]} refused the request (${r.status}). ${err || ""}`.trim());
+  store.set("ailast", j.model || model);
   return a.provider === "anthropic" ? (j.content || []).map(c => c.text || "").join("") : (((j.choices || [])[0] || {}).message || {}).content || "";
 }
-async function aiJSON(prompt) { const m = (await aiText(prompt)).match(/\{[\s\S]*\}/); try { return JSON.parse(m[0]); } catch (e) { throw new Error("The model's answer wasn't usable. Try again."); } }
+async function aiJSON(prompt) { const m = (await aiText(prompt)).match(/\{[\s\S]*\}/); try { return Object.assign(JSON.parse(m[0]), { _model: store.get("ailast") }); } catch (e) { throw new Error("The model's answer wasn't usable. Try again."); } }
 // The first press of each button shows the exact text that goes out. After that, the line under the button says what's sent.
 async function aiOK(feature, prompt) {
   if (store.get("aiok." + feature)) return true;
@@ -185,7 +186,7 @@ function ugh(kind) {
 }
 // The decode: what they meant, swept with the Signal highlight. held skips the sweep on a repaint of the same question.
 const decode = (real, face, held) => `<div class="decode"><div class="body"><p class="cap">They mean</p><p class="meant"><mark class="grab${held ? " held" : ""}">${esc(real)}</mark></p></div>${ugh(face)}</div>`;
-const aiBlock = (o, render) => !o ? "" : o === "loading" ? `<div class="coach"><div class="thinking">${ugh("idle")}<p class="muted" role="status">Thinking</p></div></div>` : o.error ? `<div class="coach"><div class="row bad"><span class="mi">error</span><div class="body">${esc(o.error)}</div></div></div>` : `<div class="coach">${render(o)}</div>`;
+const aiBlock = (o, render) => !o ? "" : o === "loading" ? `<div class="coach"><div class="thinking">${ugh("idle")}<p class="muted" role="status">Thinking</p></div></div>` : o.error ? `<div class="coach"><div class="row bad"><span class="mi">error</span><div class="body">${esc(o.error)}</div></div></div>` : `<div class="coach">${render(o)}${o._model ? `<p class="muted small" style="margin:var(--space-3) 0 0">From ${esc(o._model)}</p>` : ""}</div>`;
 
 // Sign in with OpenRouter (PKCE): it sends the user back here with a code, which this page swaps for a key. No server involved.
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -397,6 +398,7 @@ const drill = {
     this.coach = null;
     if (!this.result.empty) { if (this.story && !this.story.sid) {} else if (this.story) store.set(pk("story." + this.story.sid), this.result.pass ? storyClean(this.story.sid) + 1 : 0); else store.set(pk("clean." + this.bit.id), this.result.pass ? clean(this.bit.id) + 1 : 0); }
     header(); this.paint();
+    if (S.autoCoach && ai() && !this.mock && !this.result.empty) this.coachMe();
     if (this.mock) {  // Mock: five in a row, no Peek, the next one asks itself after a short look at the verdict.
       this.mock.results.push({ bit: this.bit, ask: this.ask, r: this.result, text });
       this.wait = setTimeout(() => { if (this.mock.results.length >= this.mock.n) { this.phase = "mocksum"; this.paint(); } else { this.next(); this.start(); } }, this.result.pass ? 2500 : 4500);
@@ -408,7 +410,7 @@ const drill = {
     try { this.coach = await aiJSON(prompt); } catch (e) { this.coach = { error: e.message }; } this.paint();
   },
   // The follow-up is answered like a story: same checks, no pass count of its own.
-  followUp() { const q = this.coach.followup; this.stop(); this.story = { id: "followup", sid: "", title: "Follow-up", opener: "", body: "", exit: DATA.exit, max: S.storyMax, proof: [], asks: [q], real: "What a sharp interviewer asks next" };
+  followUp() { const q = this.coach.followup; this.stop(); this.story = { id: "followup", sid: "", title: "Follow-up", opener: "", body: "", exit: "", num: false, max: S.storyMax, proof: [], asks: [q], real: "What a sharp interviewer asks next" };
     this.ask = q; this.coach = null; this.phase = "ask"; this.finals = []; this.interim = ""; this.result = null; this.t0 = 0; this.start(); },
   async mockRead() {
     const m = this.mock, prompt = mockPrompt(m.results); if (!await aiOK("mock", prompt)) return;
@@ -453,7 +455,7 @@ const drill = {
       stage = `<div class="verdict"><div class="display">${r.pass ? "Clean." : "Again."}</div>${s && !s.sid ? "" : `<span class="ds-pill ${r.pass ? "is-ready" : "is-going"}">${nClean} of 3 clean</span>`}${anchorsHit.length ? `<span class="ds-pill is-plain">${anchorsHit.filter(x => x.ok).length} of ${anchorsHit.length} key phrases</span>` : ""}</div>
         <div class="checks">${r.checks.map(c => `<div class="row ${c.ok ? "ok" : "bad"}"><span class="mi">${c.ok ? "check_circle" : "cancel"}</span><div class="body">${c.label}${c.detail ? ` <span class="muted">${esc(c.detail)}</span>` : ""}</div></div>`).join("")}</div>
         <div class="two"><div><p class="cap">You said</p><div class="said">${esc(this.text())}</div></div>
-        <div><p class="cap">${s ? (s.sid ? "The story" : "The question") : "Your answer"}</p><div class="anchors">${anchorsHit.map(x => `<span class="ds-pill ${x.ok ? "hit" : "miss"}">${mark(x.a)}</span>`).join("")}</div><div>${mark(t.opener)} ${mark(t.body)}${t.truth ? ` <span class="truth">${esc(t.truth)}</span>` : ""}${t.exit !== "" ? " " + esc(DATA.exit) : ""}</div></div></div>
+        <div><p class="cap">${s ? (s.sid ? "The story" : "The question") : "Your answer"}</p><div class="anchors">${anchorsHit.map(x => `<span class="ds-pill ${x.ok ? "hit" : "miss"}">${mark(x.a)}</span>`).join("")}</div><div>${s && s.id === "followup" ? esc(s.asks[0]) : `${mark(t.opener)} ${mark(t.body)}`}${t.truth ? ` <span class="truth">${esc(t.truth)}</span>` : ""}${t.exit !== "" ? " " + esc(DATA.exit) : ""}</div></div></div>
         ${m ? `<p class="muted" style="margin-top:var(--space-4)">Mock ${m.results.length} of ${m.n}. Next question in a moment. <button type="button" class="ds-button is-minimal is-small" id="d-endmock">Stop the mock</button></p>` :
         `${aiBlock(this.coach, o => `<p class="cap">Coach</p><p>${esc(o.note || "")}</p>${o.followup ? `<p class="cap">They might ask next</p><div class="followq">${esc(o.followup)}</div><div class="actions"><button type="button" class="ds-button is-primary" id="d-follow"><span class="mi">mic</span> Answer it</button></div>` : ""}`)}
         <div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button>${this.coach ? "" : aiBtn("d-coach", "Coach me", "the question, your prepared answer and what you said")}<button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek</button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}<span class="spacer"></span><button type="button" class="ds-button" id="d-next">Next</button></div>`}`; }
@@ -756,9 +758,10 @@ const KEYS = [["1 to 5", "Live, Drill, Map, Stories, Job"], ["Space", "Drill: an
 const showKeys = () => openDlg("Keyboard", "Subtext", `<div class="keys">${KEYS.map(([k, w]) => `<div class="row" style="align-items:center"><kbd>${k}</kbd><div class="body">${w}</div></div>`).join("")}</div>`, null);
 function aiSettings() {
   const a = ai(), sel = `<select class="ds-select" id="s-prov">${Object.entries(PROVIDER).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>`;
-  return `${a ? `<div class="row" style="align-items:center"><span class="mi" style="color:var(--status-success-text)">check_circle</span><div class="body">Connected to ${PROVIDER[a.provider]}.</div><button type="button" class="ds-button is-small is-minimal" id="s-ai-off">Disconnect</button></div>`
+  return `${a ? `<div class="row" style="align-items:center"><span class="mi" style="color:var(--status-success-text)">check_circle</span><div class="body">Connected to ${PROVIDER[a.provider]}. <span class="muted">Model: ${esc(a.model || (a.provider === "openrouter" ? "Auto, OpenRouter picks" : AI_MODEL[a.provider]))}${store.get("ailast") ? `, last used ${esc(store.get("ailast"))}` : ""}.</span></div><button type="button" class="ds-button is-small is-minimal" id="s-ai-off">Disconnect</button></div>`
     : `<div class="actions"><button type="button" class="ds-button is-small is-primary" id="s-or"><span class="mi">login</span> Sign in with OpenRouter</button></div>
     <div class="two"><div class="ds-field"><label class="ds-field-label" for="s-prov">Or use a key from</label>${sel}</div>${field("s-key", "API key", "")}</div>`}
+    ${a ? `<label class="ds-check"><input type="checkbox" id="s-autocoach" ${S.autoCoach ? "checked" : ""}> Coach every graded answer in Drill <span class="muted">(sends each answer)</span></label>` : ""}
     <p class="muted small" style="margin:0">It drafts stories from a resume, a job's answers from its posting, and coaching notes. Nothing is sent until you press a button that says so. Keys stay in this browser, so cap your key's spend on the provider's site. AI never runs in Live.</p>`;
 }
 // Where the pack came from, in a line: the sample, a file, or the Sheet (whose next Load replaces edits made here).
@@ -830,7 +833,7 @@ function showSettings(msg, tone = "success") {
   if ($("#s-ai-off")) $("#s-ai-off").onclick = () => { localStorage.removeItem("rh.ai"); showSettings("Disconnected"); };
   $("#s-save").onclick = () => {
     const key = $("#s-key") && $("#s-key").value.trim(), model = $("#s-model").value.trim(), cur = store.get("ai");
-    if (key) store.set("ai", { provider: $("#s-prov").value, key, model }); else if (cur) store.set("ai", Object.assign(cur, { model })); Object.assign(S, { voice: $("#s-voice").value, rate: +$("#s-rate").value || 1, bitMax: +$("#s-bit").value || 45, storyMax: +$("#s-story").value || 75, warnAt: +$("#s-warn").value || 40, overAt: +$("#s-over").value || 60, strict: $("#s-strict").checked }); store.set("output", $("#s-output").value || null); store.set("settings", S); closeBit(); paintHear(); toast("Settings saved"); };
+    if (key) store.set("ai", { provider: $("#s-prov").value, key, model }); else if (cur) store.set("ai", Object.assign(cur, { model })); Object.assign(S, { voice: $("#s-voice").value, rate: +$("#s-rate").value || 1, bitMax: +$("#s-bit").value || 45, storyMax: +$("#s-story").value || 75, warnAt: +$("#s-warn").value || 40, overAt: +$("#s-over").value || 60, strict: $("#s-strict").checked, autoCoach: !!($("#s-autocoach") && $("#s-autocoach").checked) }); store.set("output", $("#s-output").value || null); store.set("settings", S); closeBit(); paintHear(); toast("Settings saved"); };
   $("#s-reset").onclick = () => { Object.assign(S, DEFAULTS); store.set("settings", S); showSettings("Back to the defaults"); };
   $("#s-keys").onclick = showKeys;
   dlg.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { store.set("theme", b.dataset.theme); applyTheme(); showSettings(); });

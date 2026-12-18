@@ -16,6 +16,7 @@ t("grade: no number up front fails", () => assert.equal(C.grade(bit, "Well I led
 t("grade: over time fails", () => assert.equal(C.grade(bit, "4 CSMs short version", 46, cfg).checks[1].ok, false));
 t("grade: banned phrase fails and is named", () => { const g = C.grade(bit, "4 CSMs. I'm not currently leading anyone. short version", 10, cfg); assert.equal(g.checks[2].ok, false); assert.deepEqual(g.hits, ["I'm not leading..."]); });
 t("grade: missing exit line fails", () => assert.equal(C.grade(bit, "4 CSMs and that is all", 10, cfg).checks[3].ok, false));
+t("grade: num false skips the number check", () => assert.equal(C.grade({ id: "followup", exit: "", num: false, max: 75 }, "I hire well and then I trust people.", 20, cfg).pass, true));
 t("grade: comp wants one number then stop", () => { const comp = { id: "comp", exit: "", max: 12 }; assert.equal(C.grade(comp, "I'm targeting 225K base.", 5, cfg).pass, true); assert.equal(C.grade(comp, "225K base, or 200K with equity", 5, cfg).pass, false); });
 
 const bits = [bit, { id: "intro", title: "Tell me about yourself", asks: ["Tell me about yourself.", "Walk me through your background."], keys: ["about yourself", "your background"] }, { id: "churn", title: "Churn and retention", asks: ["How would you approach churn?"], keys: ["churn", "retention", "nrr"] }];
