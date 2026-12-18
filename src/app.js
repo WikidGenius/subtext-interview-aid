@@ -113,9 +113,10 @@ function ask(title, body, yes = "OK", danger = false) {
 // Toasts: one line, bottom center, gone in a moment. For saved, copied, reset.
 let toastTimer = null;
 function toast(msg, tone = "success") {
-  let t = $("#toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; t.className = "ds-toast ds-black-glass"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+  let t = $("#toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; t.className = "ds-toast ds-black-glass"; t.setAttribute("role", "status"); }
+  (document.querySelector("dialog[open]") || document.body).appendChild(t);  // inside an open dialog, or the dialog's top layer hides it
   t.innerHTML = `<span class="mi">${tone === "success" ? "check_circle" : tone === "critical" ? "error" : "info"}</span><span>${esc(msg)}</span>`; t.dataset.tone = tone; t.classList.add("is-on");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("is-on"), 2400);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("is-on"), tone === "critical" ? 8000 : 2400);
 }
 const sec = (title, hint = "") => `<h4 class="sec">${title}${hint ? ` <span class="muted">${hint}</span>` : ""}</h4>`;
 const footSave = (id, label = "Save", extra = "") => `<span class="muted" id="ed-msg"></span>${extra}<button type="button" class="ds-button is-small" id="bit-cancel">Cancel</button><button type="button" class="ds-button is-small is-primary" id="${id}"><span class="mi">check</span> ${label}</button>`;
@@ -782,6 +783,8 @@ function showSettings(msg, tone = "success") {
   $("#s-import").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text());
     if (j.subtextPack) { const r = Core.merge(j); if (r.error) return showSettings("That pack breaks a rule: " + r.error, "critical"); localStorage.setItem("rh.pack", JSON.stringify(j)); store.set("posting", null); return location.reload(); }
     if (!j.subtext || !j.data) throw 0; for (const [k, v] of Object.entries(j.data)) if (k.startsWith("rh.")) localStorage.setItem(k, v); location.reload(); } catch (x) { showSettings("That file isn't a Subtext export or pack.", "critical"); } };
+  const warm = () => { if (GOOGLE_CLIENT_ID) loadGsi().catch(() => {}); };
+  if (store.get("sheet")) warm(); $("#s-sheet").onfocus = warm; $("#s-sheet-load").onpointerenter = warm;
   $("#s-sheet-load").onclick = async () => { const url = $("#s-sheet").value.trim(); store.set("sheet", url || null); const b = $("#s-sheet-load"); b.disabled = true;
     try { const r = Core.sheetToPack(await readSheet(url)); if (r.error) throw new Error("The Sheet breaks a rule. " + r.error); localStorage.setItem("rh.pack", JSON.stringify(r.pack)); store.set("posting", null); location.reload(); }
     catch (x) { showSettings(x.message, "critical"); } };
@@ -799,14 +802,16 @@ function showSettings(msg, tone = "success") {
 
 // ---------- Google Sheet: the only code that talks to Google, and only when Load is clicked. Read only; the token lives in memory. ----------
 const GOOGLE_CLIENT_ID = "495327765299-pcoukne6nkhcn6co8hnk98fik3nofjga.apps.googleusercontent.com";  // OAuth web client ID for this site's address; see the README, Load from a Google Sheet
-let gToken = null;
+let gToken = null, gsi = null;
+// The sign-in window must open inside the click, so the script loads before it: when the Sheet field is used or a Sheet is saved.
+const loadGsi = () => gsi || (gsi = new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.onload = ok; sc.onerror = () => { gsi = null; no(new Error("Couldn't reach Google sign-in. Check the connection.")); }; document.head.appendChild(sc); }));
 async function googleToken() {
   if (!GOOGLE_CLIENT_ID) throw new Error("This copy of Subtext has no Google client ID yet. See the README, Load from a Google Sheet.");
   if (gToken && gToken.exp > Date.now()) return gToken.t;
-  if (!(window.google && google.accounts && google.accounts.oauth2)) await new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.onload = ok; sc.onerror = () => no(new Error("Couldn't reach Google sign-in. Check the connection.")); document.head.appendChild(sc); });
+  if (!(window.google && google.accounts && google.accounts.oauth2)) await loadGsi();
   return new Promise((ok, no) => google.accounts.oauth2.initTokenClient({ client_id: GOOGLE_CLIENT_ID, scope: "https://www.googleapis.com/auth/spreadsheets.readonly",
     callback: r => { if (r.error) return no(new Error("Google sign-in didn't finish.")); gToken = { t: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 }; ok(gToken.t); },
-    error_callback: e => no(new Error(e.type === "popup_failed_to_open" ? "The Google sign-in window was blocked. Click Load again." : "Google sign-in was closed.")) }).requestAccessToken());
+    error_callback: e => no(new Error(e.type === "popup_failed_to_open" ? "The browser blocked the Google sign-in window. Allow pop-ups for this site (the icon at the right of the address bar), then click Load again." : "Google sign-in was closed.")) }).requestAccessToken());
 }
 async function readSheet(url) {
   const id = (String(url).match(/\/spreadsheets\/d\/([\w-]+)/) || [])[1];

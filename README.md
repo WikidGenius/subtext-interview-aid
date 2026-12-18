@@ -38,7 +38,7 @@ Every save is checked against the content rules (`Core.merge` in `src/core.js`).
 
 You can keep your pack in a private Google Sheet and load it in one click. The Sheet is the master. The app only reads it, so make changes in the Sheet and click Load again. Load replaces the pack in this browser, so edits made in the app are lost on the next Load.
 
-In Settings, Your pack, paste the Sheet's address and click **Load**. The app remembers the address in this browser. Load is the only thing that talks to Google. It signs you in with Google in the browser, asks for read-only access to your Sheets, reads the tabs, checks them against the content rules and saves the pack. No server is involved, and the sign-in lasts only until the page closes. Nothing contacts Google until you click Load.
+In Settings, Your pack, paste the Sheet's address and click **Load**. The app remembers the address in this browser. Load is the only thing that talks to Google. It signs you in with Google in the browser, asks for read-only access to your Sheets, reads the tabs, checks them against the content rules and saves the pack. No server is involved, and the sign-in lasts only until the page closes. Nothing contacts Google until you use the Google Sheet field. Then the app loads Google's sign-in script, so the sign-in window can open when you click Load.
 
 ### The Sheet layout
 
