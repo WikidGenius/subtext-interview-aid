@@ -28,6 +28,10 @@ const Core = (() => {
   const coverage = (target, text, strict) => anchors(target).map(a => ({ a, ok: hitAnchor(a, text, strict) }));
 
   const compileBanned = banned => banned.map(b => ({ re: new RegExp(b.re, "i"), label: b.label }));
+  // Ways to end an answer. Drill rotates through them after the pack's own line, and any of them passes.
+  const EXITS = ["That's the headline. Happy to go into detail.", "I'll stop there. What would you like more on?", "That's the gist. Which part should I expand?", "Happy to go deeper on any of that."];
+  const EXITKEY = "the headline|stop there|the gist|go deeper|into detail|more detail";
+  const exits = own => [own, ...EXITS].filter(Boolean);
   // Grade one spoken bit. checks: number in the first 15 words, under the limit, no inside-voice phrases, ended on the exit line (or one number for comp).
   function grade(bit, text, seconds, { banned, exitKey }) {
     const w = words(text), first = w.slice(0, 15).join(" "), last = w.slice(-15).join(" ");
@@ -38,7 +42,7 @@ const Core = (() => {
       { ok: seconds <= max, label: `Under ${max} seconds`, detail: `${seconds.toFixed(0)}s` },
       { ok: hits.length === 0, label: "No inside-voice phrases", detail: hits.join(", ") },
     ];
-    if (bit.exit !== "") checks.push({ ok: new RegExp(exitKey, "i").test(last), label: "Ended on the exit line", detail: "" });
+    if (bit.exit !== "") { const ok = new RegExp(exitKey + "|" + EXITKEY, "i").test(last); checks.push({ ok, label: "Ended on an exit line", detail: ok ? "" : "Your last sentence wasn't an exit line." }); }
     else if (bit.id === "comp") checks.push({ ok: (text.match(/\d+/g) || []).length <= 1, label: "One number, then stop", detail: "" });
     return { checks, pass: checks.every(c => c.ok), hits };
   }
@@ -310,6 +314,6 @@ const Core = (() => {
   // On calls, Auto: the default audio output's name says headphones or not. No name (no mic permission yet) means speakers.
   const isHeadphones = label => /headphone|headset|airpods|buds|earphone|earbud|bluetooth/i.test(label || "");
 
-  return { isHeadphones, freshPack, draftable, applyDrafts, packCounts, esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, tracker, summary, saidAfter, storyNumbers, merge, SHEET, packToSheet, sheetToPack };
+  return { exits, isHeadphones, freshPack, draftable, applyDrafts, packCounts, esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, tracker, summary, saidAfter, storyNumbers, merge, SHEET, packToSheet, sheetToPack };
 })();
 if (typeof module !== "undefined") module.exports = Core;

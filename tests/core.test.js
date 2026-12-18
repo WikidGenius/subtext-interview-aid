@@ -88,6 +88,9 @@ t("packCounts: plural words", () => { assert.equal(C.packCounts(sample), "4 stor
 
 t("isHeadphones: headset names yes, speakers and blank no", () => { for (const l of ["Default - Headphones (Realtek)", "AirPods Pro", "Jabra Evolve Headset", "Galaxy Buds2", "Bluetooth Audio"]) assert.equal(C.isHeadphones(l), true, l); for (const l of ["Speakers (Realtek Audio)", "", undefined, "MacBook Pro Speakers"]) assert.equal(C.isHeadphones(l), false, String(l)); });
 
+t("grade: any of the exit lines ends an answer cleanly, a trail-off doesn't", () => { const g = x => C.grade({ id: "x" }, "I cut churn 5 points. " + x, 20, { banned: [], exitKey: "short version" }).checks.find(c => /exit/.test(c.label)).ok;
+  for (const x of C.exits("That's the short version.")) assert.equal(g(x), true, x); assert.equal(g("And overall it's a critical part of my role."), false); });
+
 // Live's card logic. The made-up call in sample/call.txt is the wider check: node tools/replay.js sample/pack.json sample/call.txt
 const trk = () => C.tracker(C.merge(sample).data.postings[0].bits.filter(b => b.drill !== false), { company: "Lumen Health" });
 const cue = r => r && !r.again ? r.bit.id + ":" + r.kind : null;

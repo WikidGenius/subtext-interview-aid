@@ -375,7 +375,7 @@ const drill = {
     const w = pool.map(b => 1 + 3 * (3 - Math.min(clean(b.id), 3))), tot = w.reduce((a, b) => a + b, 0);
     let r = Math.random() * tot; for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i]; } return pool[pool.length - 1];
   },
-  next(id) { this.stop(); clearTimeout(this.wait); this.story = null; this.coach = null; this.last = this.bit; this.bit = this.pick(id); this.ask = this.bit.asks[Math.floor(Math.random() * this.bit.asks.length)]; this.phase = "ask"; this.finals = []; this.interim = ""; this.result = null; this.t0 = 0; },
+  next(id) { this.asked = (this.asked || 0) + 1; this.stop(); clearTimeout(this.wait); this.story = null; this.coach = null; this.last = this.bit; this.bit = this.pick(id); this.ask = this.bit.asks[Math.floor(Math.random() * this.bit.asks.length)]; this.phase = "ask"; this.finals = []; this.interim = ""; this.result = null; this.t0 = 0; },
   start() {
     if (!SR || this.phase === "listening" || this.phase === "asking") return;
     this.phase = "asking"; this.shown = 0; this.paint();
@@ -464,22 +464,25 @@ const drill = {
         `${aiBlock(this.coach, o => `<p class="cap">Coach</p><p>${esc(o.note || "")}</p>${o.followup ? `<p class="cap">They might ask next</p><div class="followq">${esc(o.followup)}</div><div class="actions"><button type="button" class="ds-button is-primary" id="d-follow"><span class="mi">mic</span> Answer it</button></div>` : ""}`)}
         <div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button>${this.coach ? "" : aiBtn("d-coach", "Coach me", "the question, your prepared answer and what you said")}<button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek</button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}<span class="spacer"></span><button type="button" class="ds-button" id="d-next">Next</button></div>`}`; }
     return `<div class="ask"><div class="pill-row">${lv === "hard" && !graded ? "" : kind(b, s)}${m ? `<span class="ds-pill is-info" style="margin-left:auto">Mock ${Math.min(m.results.length + 1, m.n)} of ${m.n}</span>` : ""}</div>
-        ${q}${revealed && (graded || lv !== "hard") ? decode(t.real, graded ? (r.empty ? "what" : r.pass ? "meh" : "unimpressed") : "live", held) : ""}${revealed && !graded && lv === "easy" && !this.mock ? hint(t) : ""}</div>
+        ${q}${revealed && (graded || lv !== "hard") ? decode(t.real, graded ? (r.empty ? "what" : r.pass ? "meh" : "unimpressed") : "live", held) : ""}${revealed && !graded && lv === "easy" && !this.mock ? (s ? hint(t) : endHint(t)) : ""}</div>${revealed && !graded && lv === "easy" && !this.mock && !s ? sayHtml({ bit: b }, true) : ""}
       <div class="ds-card">${stage}</div>${dots(b.id)}`;
   },
 };
 // Levels: start on Easy, end on Hard, which is how the real call feels. After an answer is graded, every level shows everything.
-const LEVELS = [["easy", "Easy", "The question, what they mean, and a hint"], ["medium", "Medium", "The question and what they mean"], ["hard", "Hard", "Just the question, like the real call"]];
+const LEVELS = [["easy", "Easy", "The question, what they mean, and the card you'll see in Live"], ["medium", "Medium", "The question and what they mean"], ["hard", "Hard", "Just the question, like the real call"]];
 const level = () => store.get("level") || "easy";
 const levelPicker = () => `<div class="ds-segmented" role="group" aria-label="Level">${LEVELS.map(([v, l, d]) => `<button type="button" data-level="${v}" aria-pressed="${level() === v}" title="${d}">${l}</button>`).join("")}</div>`;
 // The hint: a memory jog, not the answer. Two or three key phrases and the story it comes from.
+// Easy also shows how to stop. The line changes with each question, so no one phrase turns into a tic.
+const endHint = t => { if (t.exit === "") return ""; const x = Core.exits(DATA.exit); return `<div class="hintline"><span class="mi">flag</span><span><span class="muted">End on</span> ${esc(x[drill.asked % x.length])}</span></div>`; };
 function hint(t) {
   const a = anchors(t).slice(0, 3), sid = (t.proof || []).find(x => STORY[x]);
-  if (!a.length && !sid) return "";
-  return `<div class="hintline"><span class="mi">lightbulb</span><span>${a.map(esc).join('<span class="sep"> · </span>')}${sid ? `${a.length ? '<span class="sep"> · </span>' : ""}<span class="muted">from ${esc(STORY[sid].title)}</span>` : ""}</span></div>`;
+  const end = endHint(t);
+  if (!a.length && !sid) return end;
+  return `<div class="hintline"><span class="mi">lightbulb</span><span>${a.map(esc).join('<span class="sep"> · </span>')}${sid ? `${a.length ? '<span class="sep"> · </span>' : ""}<span class="muted">from ${esc(STORY[sid].title)}</span>` : ""}</span></div>${end}`;
 }
 function drillView() { if (!drill.bit) drill.next(); return `<div class="page">${pageHead("Drill", levelPicker())}${noMic()}<div class="stack" id="drill">${drill.html()}</div></div>`; }
-function peek() { const s = drill.story; openDlg(s ? s.title : drill.bit.title, "Peek, then say it without looking.", s ? `${strip(s)}<div class="script">${mark(s.opener)}</div>${lbl("Exit", esc(DATA.exit), "script")}` : `<p class="muted small">This is the card Live shows on the call.</p><div class="feeditem">${cardHtml({ bit: drill.bit, q: drill.bit.asks[0] })}</div>`, null); }
+function peek() { const s = drill.story; openDlg(s ? s.title : drill.bit.title, "Peek, then say it without looking.", s ? `${strip(s)}<div class="script">${mark(s.opener)}</div>${lbl("Exit", esc(DATA.exit), "script")}` : `<p class="muted small">This is the card Live shows on the call.</p>${sayHtml({ bit: drill.bit })}`, null); }
 
 // ---------- Map: every bit by cluster, status at a glance, click to read. ----------
 function mapView() {
@@ -616,11 +619,11 @@ const live = {
   },
 };
 const altsHtml = item => `<div class="alts">${item.alts && item.alts.length ? `<span class="muted">Not it?</span>${item.alts.map(b => `<button type="button" class="ds-button is-small" data-alt="${b.id}">${esc(b.title)}</button>`).join("")}` : ""}</div>`;
-function cardHtml(item) {
+const cardHtml = item => `<div class="ask"><div class="q">${esc(item.q || "")}</div>${altsHtml(item)}</div>${sayHtml(item)}`;
+function sayHtml(item, bare) {
   const t = item.story ? storyOf(item.story) : item.bit, s = item.story && STORY[item.story], behind = STORY[(t.proof || []).find(x => STORY[x])];
   // One thing to read: the opening line. The rest waits behind More (M). The key phrases come back after Stop, marked said or missed.
-  return `<div class="ask"><div class="q">${esc(item.q || "")}</div>${altsHtml(item)}</div>
-    <div class="ds-card say">${kind(item.bit, s)}<div class="opener${s ? " story" : ""}">${mark(t.opener)}</div>${t.id === "close" ? `<ol class="qs">${POST.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}
+  return `<div class="ds-card say">${bare ? "" : kind(item.bit, s)}<div class="opener${s ? " story" : ""}">${mark(t.opener)}</div>${t.id === "close" ? `<ol class="qs">${POST.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}
     <details class="more"><summary>More</summary><p class="meant"><span class="cap">They mean</span> ${esc(t.real)}</p>${t.body ? `<div class="then">${mark(t.body)}</div>` : ""}${t.truth ? `<div class="truth">${esc(t.truth)}</div>` : ""}${!s && behind ? `<div class="behind"><span class="cap">If they say "tell me more"</span><div><b>${esc(behind.title)}</b>: ${esc(behind.db.Result || Core.plain(behind.say).split(/(?<=\.)\s/)[0])}</div></div>` : ""}</details></div>`;
 }
 // Floating window (document picture-in-picture, Edge and Chrome): the light and the newest card over the video call.
