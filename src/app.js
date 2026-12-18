@@ -1,9 +1,9 @@
 // DATA is the merged pack (Core.merge), PACK the raw pack it came from. index.html loads both before this file.
 const DATA = window.DATA, PACK = window.PACK;
-// Practice first (what you do every day), then the real call, then the prep that feeds both. sub is the one line under each page title that says what the page is for.
+// The real call first, then practice, then the prep that feeds both. sub is the one line under each page title that says what the page is for.
 const TABS = [
-  { id: "Drill", icon: "mic", group: "Practice", sub: "The interviewer asks, you answer out loud, Subtext grades it. Three clean passes and the answer is yours." },
   { id: "Live", icon: "sensors", group: "Interview", sub: "For the real call. Press Start when it connects. Each question that lands brings up its answer." },
+  { id: "Drill", icon: "mic", group: "Practice", sub: "The interviewer asks, you answer out loud, Subtext grades it. Three clean passes and the answer is yours." },
   { id: "Map", icon: "bubble_chart", group: "Prepare", sub: "Every answer for this job, grouped by what they're really asking. Click one to read or edit it." },
   { id: "Stories", icon: "auto_stories", group: "Prepare", sub: "The job stories that back your answers up. When they say \"tell me more\", this is what you tell." },
   { id: "Job", icon: "work", group: "Prepare", sub: "The job you're preparing for: the posting, your pay number, and what you'll ask them." }];
@@ -748,7 +748,7 @@ const HOW = ["An answer is 30 to 45 seconds: an opener with a number, two or thr
   "Speech stays on this machine except for the browser's own transcription. Nothing is stored but your progress."];
 const showHow = () => openDlg("How this works", "Subtext", `<div class="how">${HOW.map(h => `<div class="row"><span class="mi">arrow_right</span><div class="body">${esc(h)}</div></div>`).join("")}</div>`, null);
 // ---------- Settings and keyboard help ----------
-const KEYS = [["1 to 5", "Drill, Live, Map, Stories, Job"], ["Space", "Drill: answer, end, or go again"], ["Enter", "Drill: next question"], ["P", "Drill: peek"], ["N", "Live: they asked a new question"], ["Esc", "Stop a mock, close a dialog"], ["?", "This list"]];
+const KEYS = [["1 to 5", "Live, Drill, Map, Stories, Job"], ["Space", "Drill: answer, end, or go again"], ["Enter", "Drill: next question"], ["P", "Drill: peek"], ["N", "Live: they asked a new question"], ["Esc", "Stop a mock, close a dialog"], ["?", "This list"]];
 const showKeys = () => openDlg("Keyboard", "Subtext", `<div class="keys">${KEYS.map(([k, w]) => `<div class="row" style="align-items:center"><kbd>${k}</kbd><div class="body">${w}</div></div>`).join("")}</div>`, null);
 function aiSettings() {
   const a = ai(), sel = `<select class="ds-select" id="s-prov">${Object.entries(PROVIDER).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>`;
@@ -833,7 +833,7 @@ function render() {
   if (tab !== "Drill") drill.stop();
   const v = $("#view"); v.innerHTML = { Drill: drillView, Map: mapView, Live: liveView, Stories: storiesView, Job: jobView }[tab](); if (tab === "Live") paintHear(); v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter");
   const navBtn = t => `<button type="button" class="ds-nav-item" ${t.id === tab ? 'aria-current="page"' : ""} data-tab="${t.id}" title="${t.id}"><span class="mi${t.id === tab ? " fill" : ""}">${t.icon}</span><span class="ds-nav-label">${t.id}</span></button>`;
-  $("#nav").innerHTML = ["Practice", "Interview", "Prepare"].map(g => `<div class="ds-nav-section"><div class="ds-nav-section-label">${g}</div>${TABS.filter(t => t.group === g).map(navBtn).join("")}</div>`).join("");
+  $("#nav").innerHTML = ["Interview", "Practice", "Prepare"].map(g => `<div class="ds-nav-section"><div class="ds-nav-section-label">${g}</div>${TABS.filter(t => t.group === g).map(navBtn).join("")}</div>`).join("");
   shell.classList.remove("is-drawer-open"); $("#main").scrollTop = 0; header();
 }
 $("#nav").onclick = e => { const b = e.target.closest("button"); if (!b) return; tab = b.dataset.tab; render(); };
