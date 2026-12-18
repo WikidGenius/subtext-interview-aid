@@ -21,7 +21,7 @@ const storyOf = sid => ({ id: "story:" + sid, sid, title: STORY[sid].title, open
 const clName = id => CL.find(c => c.id === id).name;
 let tab = "Drill";
 // Settings, stored in this browser. Defaults are the technique's numbers; change them in the gear dialog.
-const DEFAULTS = { voice: "", rate: 1.02, bitMax: 45, storyMax: 75, strict: true, warnAt: 40, overAt: 60 };
+const DEFAULTS = { voice: "", rate: 1.02, bitMax: 45, storyMax: 75, strict: false, warnAt: 40, overAt: 60 };
 const S = Object.assign({}, DEFAULTS, store.get("settings") || {});
 
 // ---------- progress (the only thing stored), keyed by posting ----------

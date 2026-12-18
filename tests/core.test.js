@@ -30,6 +30,7 @@ t("followup: detected, short only", () => { const f = ["tell me more", "how did 
 
 t("hitAnchor: number by digits", () => assert.equal(C.hitAnchor("20% to 12.5%", "we cut churn from 20 percent to 12.5 percent"), true));
 t("hitAnchor: phrase strict", () => { assert.equal(C.hitAnchor("health score", "the health score did it"), true); assert.equal(C.hitAnchor("one customer record, one ARR number", "one record one number", true), false); });
+t("hitAnchor: spoken and written numbers match", () => { assert.equal(C.hitAnchor("from scratch in ten months", "I built sales ops from scratch in 10 months"), true); assert.equal(C.hitAnchor("four CSMs", "I led 4 CSMs"), true); });
 t("hitAnchor: phrase loose", () => assert.equal(C.hitAnchor("one customer record, one ARR number", "one customer record and one arr figure", false), true));
 
 t("summary: counts answers, long ones, no-number ones, banned", () => {

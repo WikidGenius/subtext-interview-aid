@@ -15,10 +15,13 @@ const Core = (() => {
   const norm = t => String(t).toLowerCase().replace(/[^a-z0-9$%. ]/g, " ").replace(/\s+/g, " ").trim();
 
   // Did the answer contain the anchor? Numbers by their digits; phrases by substring (strict) or by most of their words (loose).
+  // Spoken numbers and written ones match: "ten months" and "10 months" are the same phrase.
+  const NUMW = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100 };
+  const digits = t => t.replace(/[a-z]+/g, w => w in NUMW ? String(NUMW[w]) : w);
   function hitAnchor(a, text, strict = true) {
-    const n = norm(text);
+    const n = digits(norm(text));
     if (/\d/.test(a)) return (a.match(/\d[\d,.]*\d|\d/g) || []).every(d => n.includes(d.replace(/,/g, "")));
-    const p = norm(a); if (n.includes(p)) return true;
+    const p = digits(norm(a)); if (n.includes(p)) return true;
     if (strict) return false;
     const w = p.split(" ").filter(x => x.length > 2); return w.length > 0 && w.filter(x => n.includes(x)).length >= Math.ceil(w.length * 0.6);
   }
