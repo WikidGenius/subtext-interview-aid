@@ -141,5 +141,6 @@ t("review: a card with no answer or a missed key phrase goes to Drill, a clean o
 t("review: a strong opener with half the rest isn't a miss", () => { const bit = { id: "a", opener: "I cut churn to *8%*.", body: "*Three inputs*, one *owner*, a *60-day alert*." }, at = text => C.review([{ at: 0, bit }], [{ at: 1, text }], i => i.bit);
   assert.deepEqual(at("I cut churn to 8% with three inputs and one owner"), []); assert.deepEqual(at("three inputs, one owner, a 60-day alert").map(r => r.miss), [["8%"]]); assert.deepEqual(at("I cut churn to 8%").map(r => r.miss), [["Three inputs", "owner"]]); });
 t("sample: every opener is 15 words or fewer", () => { for (const b of C.merge(sample).data.postings[0].bits.filter(b => b.drill !== false)) assert.ok(C.openerWords(b) <= C.OPENER_MAX, b.id); });
+t("sheet: a Sheet made before rounds, with no round column, still loads", () => { const tabs = C.packToSheet(sample); for (const n of ["Postings", "Rapport"]) tabs[n] = tabs[n].map(r => r.slice(0, -1)); const r = C.sheetToPack(tabs); assert.equal(r.error, undefined); assert.ok(Object.keys(r.pack.postings).length); });
 
 console.log(`core tests: ${n} passed`);

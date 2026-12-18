@@ -294,7 +294,7 @@ const Core = (() => {
     const read = name => {
       const t = tabs[name]; if (!t || !t.length) throw new Error(`The Sheet needs a tab named ${name}.`);
       const head = t[0].map(h => String(h).trim().toLowerCase());
-      const col = SHEET[name].map(h => { const i = head.indexOf(h.toLowerCase()); if (i < 0) throw new Error(`${name}: the header row needs a "${h}" column.`); return i; });
+      const col = SHEET[name].map(h => { const i = head.indexOf(h.toLowerCase()); if (i < 0 && h === "round") return -1; /* added later: a Sheet made before rounds still loads */ if (i < 0) throw new Error(`${name}: the header row needs a "${h}" column.`); return i; });
       return t.slice(1).map((r, i) => ({ n: i + 2, v: Object.fromEntries(SHEET[name].map((h, j) => [h, String(r[col[j]] ?? "").trim()])) })).filter(r => Object.values(r.v).some(Boolean));
     };
     const at = (tab, n) => `${tab}, row ${n}`;
