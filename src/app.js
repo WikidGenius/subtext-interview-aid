@@ -543,7 +543,7 @@ function showRapport(i) {
 const live = {
   on: false, answering: 0, rec: null, t0: 0, lastHeard: 0, text: "", heard: "", timer: null, stopUntil: 0, cue: null, restart: null, turns: [], report: "", feed: [], shown: 0,
   start() {
-    if (!SR || this.on) return; this.on = true; this.answering = 0; this.theirs = ""; this.t0 = 0; this.text = ""; this.heard = ""; this.turns = []; this.report = ""; this.cue = null; this.feed = []; this.shown = 0; this.view = null; this.at = -1; this.painted = ""; this.reported = null; this.tr = Core.tracker(drillable, { company: POST.company, stories: STORY });
+    if (!SR || this.on) return; this.on = true; this.answering = 0; this.theirs = ""; this.t0 = 0; this.text = ""; this.heard = ""; this.turns = []; this.report = ""; this.cue = null; this.feed = []; this.shown = 0; this.view = null; this.held = false; this.at = -1; this.painted = ""; this.reported = null; this.tr = Core.tracker(drillable, { company: POST.company, stories: STORY });
     const n = $("#now"), e = $("#earlier"); if (n) n.innerHTML = beforeCall(); if (e) e.innerHTML = "";
     holdMic();
     // Recognition ends on its own every so often; re-arm it, but not while the tab is hidden, and not forever if it dies at once (five quick ends = give up).
@@ -589,7 +589,10 @@ const live = {
     if (c.story) { this.cue = c.bit; return this.add({ bit: c.bit, story: c.story, lead: true }); }
     return this.add({ bit: c.bit });
   },
-  add(o) { const item = Object.assign({ at: Date.now(), open: true, q: "", alts: [] }, o); if (!o.story) { this.cue = o.bit; this.tr.state.shown.add(o.bit.id); } this.feed.push(item); return item; },
+  add(o) { const item = Object.assign({ at: Date.now(), open: true, q: "", alts: [] }, o); if (!o.story) { this.cue = o.bit; this.tr.state.shown.add(o.bit.id); } const prev = this.feed[this.feed.length - 1], follow = this.view == null || this.held; this.feed.push(item);
+    // Two questions in one breath: the first card stays up and the second waits in the row. The card after that takes over as usual.
+    if (follow) { if (prev && !this.held && item.at - prev.at < 12000) { this.view = this.feed.length - 2; this.held = true; } else { this.view = null; this.held = false; } }
+    return item; },
   // A question ends: lock its caption and offer the two runners-up, in case it landed on the wrong answer.
   close(item) { item.open = false; item.alts = item.story ? [] : this.tr.score(item.q).filter(x => x.n >= 1 && x.b.id !== item.bit.id).slice(0, 2).map(x => x.b); item.altsDirty = true; },
   // "Not it?": swap the card to a runner-up. The one it was becomes a runner-up.
@@ -647,7 +650,7 @@ const live = {
     const r = $("#l-score"); if (r && this.reported !== this.report) { this.reported = this.report; r.innerHTML = this.report; if (this.report) r.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "end" }); }
   },
   // Left and right arrows, or a click in the row of cards. Stepping onto the newest card goes back to following new ones.
-  go(i) { if (!this.feed.length) return; i = Math.max(0, Math.min(this.feed.length - 1, i)); this.view = i === this.feed.length - 1 ? null : i; this.paint(); },
+  go(i) { if (!this.feed.length) return; i = Math.max(0, Math.min(this.feed.length - 1, i)); this.view = i === this.feed.length - 1 ? null : i; this.held = false; this.paint(); },
   // After Stop: for each card, the answer is what was said between that card and the next. Mark each anchor said or missed.
   coverage() {
     this.feed.forEach((item, i) => {

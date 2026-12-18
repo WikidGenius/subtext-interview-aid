@@ -142,5 +142,9 @@ t("review: a strong opener with half the rest isn't a miss", () => { const bit =
   assert.deepEqual(at("I cut churn to 8% with three inputs and one owner"), []); assert.deepEqual(at("three inputs, one owner, a 60-day alert").map(r => r.miss), [["8%"]]); assert.deepEqual(at("I cut churn to 8%").map(r => r.miss), [["Three inputs", "owner"]]); });
 t("sample: every opener is 15 words or fewer", () => { for (const b of C.merge(sample).data.postings[0].bits.filter(b => b.drill !== false)) assert.ok(C.openerWords(b) <= C.OPENER_MAX, b.id); });
 t("sheet: a Sheet made before rounds, with no round column, still loads", () => { const tabs = C.packToSheet(sample); for (const n of ["Postings", "Rapport"]) tabs[n] = tabs[n].map(r => r.slice(0, -1)); const r = C.sheetToPack(tabs); assert.equal(r.error, undefined); assert.ok(Object.keys(r.pack.postings).length); });
+t("tracker: a need deep in a long pitch brings no card, the question after it does", () => { const k = trk(), filler = "We have about a thousand people around the world and the product line keeps growing every single year. ";
+  for (let i = 0; i < 12; i++) assert.equal(k.their(filler, i * 8000), null);
+  assert.equal(k.their("I need somebody who has managed people and run a team, a real people manager.", 2e5), null);
+  assert.equal(cue(k.their("So how do you think about onboarding?", 3e5)), "onboarding:question"); });
 
 console.log(`core tests: ${n} passed`);

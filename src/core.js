@@ -67,6 +67,8 @@ const Core = (() => {
   // Whole words only. A card is cued once per call. While you're the one asking, only a direct question brings a card.
   // ponytail: phrase lists, not understanding. A question worded outside ASKS and INTENT is missed. Upgrade path: an in-browser model that matches by meaning. Score changes with tools/replay.js.
   const ASKS = /\b(tell me|walk me through|talk me through|give you the floor|let's talk|how about|what about|wanted to (\w+ ){0,3}(verify|confirm|ask|check)|were you|are you|have you|do you|did you|can you|could you|would you|how do you|how did you|how would you|how are you|how \w+ (is|are|was) your|how (familiar|comfortable|experienced) are you|what's your|what is your|what are your|what would you|why did you|why are you|why do you|what questions|any questions|love to (\w+ ){0,3}(hear|get|know|learn|understand|give you))\b/;
+  // A need only cues a card near the start of their turn. Past about a minute of them talking with no question, it's a pitch about the role, and cards that change while you listen are noise. The question at the end still brings its card.
+  const PITCH = 150;
   const NEEDS = /\b(looking for|we need|need somebody|need someone|somebody (who|that)|someone (who|that))\b/;
   const MYASK = /\?|\b(is there|are there|is that right|what's the|what is the|what are the|who does|how does|how many)\b/;
   // How recruiters and interviewers word the standard questions, by answer id. A pack's own keys add to these.
@@ -136,10 +138,10 @@ const Core = (() => {
       return B.map(x => { const hit = [...seen].filter(w => x.bag.has(w)), ks = x.keys.filter(k => t.includes(k));
         return { b: x.b, n: hit.reduce((s, w) => s + 1 / df[w], 0) + 3 * ks.length + (us && x.b.id === "whyus" ? 3 : 0), wide: new Set([...hit, ...ks.flatMap(k => k.trim().split(" "))]).size }; }).sort((p, q) => q.n - p.n); };
     const best = (tk, min, asked) => { const s = score(tk, asked); return s[0] && s[0].n >= min && !(s[1] && s[1].n === s[0].n) ? s[0] : null; };
-    const st = { ctx: [], shown: new Set(), led: new Set(), asking: false, last: -1e9, tail: "" };
+    const st = { ctx: [], shown: new Set(), led: new Set(), asking: false, last: -1e9, tail: "", run: 0 };
     // "Why Acme?" has no asking phrase. A short sentence that opens on "why" and names the company, the role or "us" is the why-us question.
     const whyUs = B.find(x => x.b.id === "whyus"), WHY = /^\W*((so|and|okay|ok|but|now|then|alright|right|well|great|good|cool|got it)\W+)*why\s+(.*)$/, HERE = /^(us|here|this (role|job|company|team|position|one))\b/;
-    const show = (b, kind, at) => { if (st.shown.has(b.id)) return kind === "question" ? { bit: b, kind, again: true } : null; st.shown.add(b.id); st.last = at; return { bit: b, kind }; };
+    const show = (b, kind, at) => { if (kind === "question") st.run = 0; if (st.shown.has(b.id)) return kind === "question" ? { bit: b, kind, again: true } : null; st.shown.add(b.id); st.last = at; return { bit: b, kind }; };
     return {
       state: st, score: text => score(toks(text), true),
       // What they said, a sentence or a few. Returns {bit, kind: "question" | "topic", again} or null.
@@ -150,7 +152,7 @@ const Core = (() => {
         if (/[.?!]/.test(text) && parts.length && !/[.?!]\s*$/.test(text)) st.tail = parts.pop();
         for (const s of parts) {
           const tk = toks(s); if (!tk.length) continue;
-          st.ctx = st.ctx.concat(tk).slice(-70);
+          st.ctx = st.ctx.concat(tk).slice(-70); st.run += tk.length;
           // A cue with nothing after it is a question still on its way ("can you"): wait for the rest.
           const c = clean(s), cues = [...c.matchAll(new RegExp(ASKS.source, "g"))].filter(m => toks(c.slice(m.index + m[0].length)).length > 0);
           const why = !cues.length && whyUs && tk.length <= 8 && c.trim().match(WHY);
@@ -164,14 +166,14 @@ const Core = (() => {
             const sid = named(toks(c), hit.b);
             if (sid && !st.led.has(sid)) { st.led.add(sid); st.shown.add(hit.b.id); st.last = at; out = { bit: hit.b, kind: "question", story: sid }; }
             else out = show(hit.b, "question", at) || out;
-          } else if (!st.asking && at - st.last > 15000 && NEEDS.test(st.ctx.slice(-60).join(" "))) {
+          } else if (!st.asking && st.run <= PITCH && at - st.last > 15000 && NEEDS.test(st.ctx.slice(-60).join(" "))) {
             const hit = best(st.ctx.slice(-60), 2.5); if (hit && hit.wide >= 3) out = show(hit.b, "topic", at) || out;
           }
         }
         return out;
       },
       // What you said. A question of yours means they're about to answer you, not ask you.
-      mine(text) { if (words(text).length < 4) return; st.ctx = []; if (MYASK.test(clean(text))) st.asking = true; },
+      mine(text) { if (words(text).length < 4) return; st.ctx = []; st.run = 0; if (MYASK.test(clean(text))) st.asking = true; },
     };
   }
 
