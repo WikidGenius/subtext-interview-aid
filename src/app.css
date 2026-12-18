@@ -160,9 +160,10 @@ details.story .dbrec a{color:var(--accent-text)}
 .ds-button.is-icon.is-big{width:48px}
 /* floating window */
 .pip{padding:14px;display:grid;gap:12px;background:var(--bg);color:var(--text);min-height:100vh;box-sizing:border-box}
-.pip{grid-template-columns:auto 1fr;align-items:start}.pip .light{width:64px;height:64px;font-size:24px;border-width:4px}.pip .light.idle{font-size:11px}.pip .light.stop{font-size:16px}
+.pip{align-content:start}.pip-top{display:flex;align-items:center;gap:12px;min-height:56px}.pip .light{width:56px;height:56px;font-size:20px;border-width:4px}.pip .light.idle{font-size:10px}.pip .light.stop{font-size:14px}
+.pip-top .q{color:var(--muted);font-size:var(--type-size-dense);line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .pip .heard{white-space:normal;font-size:var(--type-size-caption)}
-.pip-card{background:var(--surface);border-radius:var(--radius-card);padding:16px;box-shadow:var(--shadow-low);overflow:auto;height:calc(100vh - 28px);box-sizing:border-box}
+.pip-card{background:var(--surface);border-radius:var(--radius-card);padding:16px;box-shadow:var(--shadow-low);overflow:auto;height:calc(100vh - 96px);box-sizing:border-box}
 .pip-card .display{font-size:18px;line-height:1.35;margin:2px 0 8px}
 .pip-card .anchors .ds-pill{min-height:24px;font-size:var(--type-size-caption)}
 .session h3{margin:0 0 var(--space-2);font-size:var(--type-size-heading)}
@@ -308,7 +309,7 @@ details.say .script{margin-top:var(--space-2)}
 #earlier .display{font-size:20px}
 #earlier .say .opener{font-size:18px}
 .pip-card .ask{padding:0 0 8px}.pip-card .decode{padding:10px 12px}.pip-card .decode .meant{font-size:17px}.pip-card .ugh{display:none}
-.pip-card .say{padding:8px 0 0;box-shadow:none;background:none;animation:none}.pip-card .say .opener{font-size:16px}
+.pip-card.say .opener{font-size:19px;line-height:1.35}
 /* Job page */
 .jobcard header h2{margin:0;font-size:30px;line-height:1.15}
 .jobcard header p{margin:4px 0 0}
@@ -373,3 +374,6 @@ svg.wm,svg.dec,.wordmark{overflow:visible}  /* the drawings touch their frames; 
 .badge{width:28px;height:28px;flex:none;border-radius:8px;display:grid;place-items:center;font-size:18px;background:color-mix(in srgb,currentColor 14%,transparent)}
 .feeditem .cover,.feeditem .cover.ok{margin-top:var(--space-3);color:var(--muted);font-weight:400;font-size:var(--type-size-dense)}
 .two .say .opener{font-size:19px}.two .say+.anchors{margin-top:var(--space-3)}
+.pair{display:grid;gap:var(--space-4)}
+.pair .mic-card{order:-1}
+@media (min-width:1000px){.pair:has(>.say){grid-template-columns:minmax(0,1fr) 300px;align-items:start}.pair:has(>.say) .mic-card{order:0}}

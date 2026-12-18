@@ -464,8 +464,8 @@ const drill = {
         `${aiBlock(this.coach, o => `<p class="cap">Coach</p><p>${esc(o.note || "")}</p>${o.followup ? `<p class="cap">They might ask next</p><div class="followq">${esc(o.followup)}</div><div class="actions"><button type="button" class="ds-button is-primary" id="d-follow"><span class="mi">mic</span> Answer it</button></div>` : ""}`)}
         <div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button>${this.coach ? "" : aiBtn("d-coach", "Coach me", "the question, your prepared answer and what you said")}<button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek</button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}<span class="spacer"></span><button type="button" class="ds-button" id="d-next">Next</button></div>`}`; }
     return `<div class="ask"><div class="pill-row">${lv === "hard" && !graded ? "" : kind(b, s)}${m ? `<span class="ds-pill is-info" style="margin-left:auto">Mock ${Math.min(m.results.length + 1, m.n)} of ${m.n}</span>` : ""}</div>
-        ${q}${revealed && (graded || lv !== "hard") ? decode(t.real, graded ? (r.empty ? "what" : r.pass ? "meh" : "unimpressed") : "live", held) : ""}${revealed && !graded && lv === "easy" && !this.mock ? (s ? hint(t) : endHint(t)) : ""}</div>${revealed && !graded && lv === "easy" && !this.mock && !s ? sayHtml({ bit: b }, true) : ""}
-      <div class="ds-card">${stage}</div>${dots(b.id)}`;
+        ${q}${revealed && (graded || lv !== "hard") ? decode(t.real, graded ? (r.empty ? "what" : r.pass ? "meh" : "unimpressed") : "live", held) : ""}${revealed && !graded && lv === "easy" && !this.mock ? (s ? hint(t) : endHint(t)) : ""}</div>
+      <div class="pair">${revealed && !graded && lv === "easy" && !this.mock && !s ? sayHtml({ bit: b }, true) : ""}<div class="ds-card mic-card">${stage}</div></div>${dots(b.id)}`;
   },
 };
 // Levels: start on Easy, end on Hard, which is how the real call feels. After an answer is graded, every level shows everything.
@@ -509,7 +509,7 @@ function showRapport(i) {
 const live = {
   on: false, answering: 0, rec: null, t0: 0, lastHeard: 0, text: "", heard: "", timer: null, stopUntil: 0, cue: null, restart: null, turns: [], report: "", feed: [], shown: 0,
   start() {
-    if (!SR || this.on) return; this.on = true; this.answering = 0; this.theirs = ""; this.t0 = 0; this.text = ""; this.heard = ""; this.turns = []; this.report = ""; this.cue = null; this.feed = []; this.shown = 0; this.view = null; this.at = -1; this.painted = ""; this.reported = null; this.tr = Core.tracker(drillable, { company: POST.company });
+    if (!SR || this.on) return; this.on = true; this.answering = 0; this.theirs = ""; this.t0 = 0; this.text = ""; this.heard = ""; this.turns = []; this.report = ""; this.cue = null; this.feed = []; this.shown = 0; this.view = null; this.at = -1; this.painted = ""; this.reported = null; this.tr = Core.tracker(drillable, { company: POST.company, stories: STORY });
     const n = $("#now"), e = $("#earlier"); if (n) n.innerHTML = beforeCall(); if (e) e.innerHTML = "";
     holdMic();
     // Recognition ends on its own every so often; re-arm it, but not while the tab is hidden, and not forever if it dies at once (five quick ends = give up).
@@ -547,6 +547,8 @@ const live = {
     const c = this.tr.their(f); if (!c) return;
     // Asked again: if its card is still on screen, leave it. If another card has taken its place, bring it back.
     if (c.again) { this.cue = c.bit; const on = this.feed[this.feed.length - 1]; if (on && !on.story && on.bit.id === c.bit.id) return; }
+    // They named something the answer doesn't open with: the card leads with the story about it.
+    if (c.story) { this.cue = c.bit; return this.add({ bit: c.bit, story: c.story, lead: true }); }
     return this.add({ bit: c.bit });
   },
   add(o) { const item = Object.assign({ at: Date.now(), open: true, q: "", alts: [] }, o); if (!o.story) { this.cue = o.bit; this.tr.state.shown.add(o.bit.id); } this.feed.push(item); return item; },
@@ -621,6 +623,9 @@ const live = {
 const altsHtml = item => `<div class="alts">${item.alts && item.alts.length ? `<span class="muted">Not it?</span>${item.alts.map(b => `<button type="button" class="ds-button is-small" data-alt="${b.id}">${esc(b.title)}</button>`).join("")}` : ""}</div>`;
 const cardHtml = item => `<div class="ask"><div class="q">${esc(item.q || "")}</div>${altsHtml(item)}</div>${sayHtml(item)}`;
 function sayHtml(item, bare) {
+  // A lead card: the story's first sentence is the line to read, the rest of the story waits behind More.
+  if (item.lead) { const st = STORY[item.story], [first, ...rest] = st.say.split(/(?<=[.?!])\s+/);
+    return `<div class="ds-card say">${bare ? "" : kind(item.bit, st)}<div class="opener">${mark(first)}</div><details class="more"><summary>More</summary><p class="meant"><span class="cap">They mean</span> ${esc(item.bit.real)}</p>${rest.length ? `<div class="then">${mark(rest.join(" "))}</div>` : ""}</details></div>`; }
   const t = item.story ? storyOf(item.story) : item.bit, s = item.story && STORY[item.story], behind = STORY[(t.proof || []).find(x => STORY[x])];
   // One thing to read: the opening line. The rest waits behind More (M). The key phrases come back after Stop, marked said or missed.
   return `<div class="ds-card say">${bare ? "" : kind(item.bit, s)}<div class="opener${s ? " story" : ""}">${mark(t.opener)}</div>${t.id === "close" ? `<ol class="qs">${POST.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}
@@ -631,16 +636,21 @@ let pipWin = null;
 async function floatLive() {
   if (pipWin) { pipWin.close(); return; }
   if (!window.documentPictureInPicture) { toast("This browser can't float a window. Use Edge or Chrome.", "critical"); return; }
-  pipWin = await documentPictureInPicture.requestWindow({ width: 380, height: 460 });
+  pipWin = await documentPictureInPicture.requestWindow({ width: 380, height: 340 });
   for (const s of document.querySelectorAll("style, link[rel=stylesheet]")) { const c = s.cloneNode(true); if (s.href) c.href = s.href; pipWin.document.head.appendChild(c); }
   pipWin.document.documentElement.dataset.theme = document.documentElement.dataset.theme;
-  pipWin.document.body.innerHTML = `<div class="pip"><div class="light idle" id="pip-light">Off</div><div class="pip-card" id="pip-card"><div class="muted">The card shows here.</div></div></div>`;
+  pipWin.document.body.innerHTML = `<div class="pip"><div class="pip-top"><div class="light idle" id="pip-light">Off</div><div class="q" id="pip-q">The card shows here.</div></div><div class="pip-card say" id="pip-card"></div></div>`;
   const last = live.feed[live.at]; if (last && last.el) pipShow(last.el);
   pipWin.addEventListener("pagehide", () => { pipWin = null; const b = $("#l-float"); if (b) b.classList.remove("is-on"); });
   const b = $("#l-float"); if (b) b.classList.add("is-on");
 }
 function pipPaint(cls, txt) { if (!pipWin) return; const l = pipWin.document.getElementById("pip-light"); if (l) { l.className = "light " + cls; l.textContent = txt; } }
-function pipShow(cardEl) { if (!pipWin) return; const c = pipWin.document.getElementById("pip-card"); if (!c || c.innerHTML === cardEl.innerHTML) return; c.innerHTML = cardEl.innerHTML; c.scrollTop = 0; if (!REDUCED) c.animate([{ opacity: .35 }, { opacity: 1 }], 250); }
+// The light and the question share one slim row, so the card gets the window's full width.
+function pipShow(cardEl) {
+  if (!pipWin) return; const c = pipWin.document.getElementById("pip-card"), q = pipWin.document.getElementById("pip-q"), say = cardEl.querySelector(".say"); if (!c || !say) return;
+  q.textContent = (cardEl.querySelector(".q") || {}).textContent || "";
+  if (c.innerHTML === say.innerHTML) return; c.innerHTML = say.innerHTML; c.scrollTop = 0; if (!REDUCED) c.animate([{ opacity: .35 }, { opacity: 1 }], 250);
+}
 // ---------- Hear the call: the interviewer's audio from the shared call tab, transcribed on this computer (src/hear-worker.js). ----------
 // Questions then come only from them, so your own answer can't start a card. The model downloads once; the audio never leaves this machine.
 // On calls: Auto (the default) reads the default audio output's name, Speakers or Headphones are set by hand in Settings.

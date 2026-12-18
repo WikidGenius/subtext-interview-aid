@@ -24,7 +24,7 @@ function pieces(text) {
 let cue = null;
 const engine = old
   ? { their(t) { const b = Core.route(t, bits); if (!b || (cue && cue.id === b.id)) return null; cue = b; return { bit: b, kind: "match" }; }, mine() {} }
-  : Core.tracker(bits, { company });
+  : Core.tracker(bits, { company, stories: posting ? Core.merge(j).data.stories : null });
 
 let at = 0, cur = null, got = [], right = 0, wrong = 0, missed = 0;
 const say = (mark, id, why) => console.log(`${mark} ${id.padEnd(10)} ${why}`);
@@ -37,7 +37,7 @@ for (const line of fs.readFileSync(callFile, "utf8").split(/\r?\n/)) {
   const m = line.match(/^([TM=]):?\s*(.*)$/); if (!m) continue;
   if (m[1] === "=") settle(m[2].trim());
   else if (m[1] === "M") { engine.mine(m[2]); at += m[2].split(/\s+/).length * 400; }
-  else for (const p of pieces(m[2])) { const c = engine.their(p, at); at += p.split(/\s+/).length * 400; if (c && (!c.again || c.bit.id !== cur)) { cur = c.bit.id; got.push({ id: cur, on: `${c.again ? "asked again" : c.kind}: "${p.slice(-70)}"` }); } }
+  else for (const p of pieces(m[2])) { const c = engine.their(p, at); at += p.split(/\s+/).length * 400; if (c && (!c.again || c.bit.id !== cur)) { cur = c.bit.id; got.push({ id: cur, on: `${c.story ? "story " + c.story + ", " : ""}${c.again ? "asked again" : c.kind}: "${p.slice(-70)}"` }); } }
 }
 settle("");
 console.log(`\n${old ? "old logic" : "tracker"}: ${right} right, ${wrong} false, ${missed} missed`);
