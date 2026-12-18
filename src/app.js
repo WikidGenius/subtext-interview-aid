@@ -141,7 +141,8 @@ $("#bit-body").addEventListener("click", e => {
 // ---------- AI, optional: one connection the user brings, used by four buttons (Coach me, Draft the story, How did that go, Draft the interview).
 // Nothing is sent until a button is pressed, the first press of each shows exactly what goes, and AI never runs in Live. ----------
 const PROVIDER = { openrouter: "OpenRouter", anthropic: "Anthropic", openai: "OpenAI" };
-const AI_MODEL = { openrouter: "openrouter/auto", anthropic: "claude-sonnet-5-5", openai: "gpt-5" };
+// OpenRouter's Auto router picked a small model and wrote thin answers, so the default is pinned. Sonnet 5.5 on OpenRouter: $2 per million tokens in, $10 out (December 2026).
+const AI_MODEL = { openrouter: "anthropic/claude-sonnet-5.5", anthropic: "claude-sonnet-5-5", openai: "gpt-5" };
 (() => { const k = store.get("apikey"); if (k && !store.get("ai")) store.set("ai", { provider: store.get("provider") || "anthropic", key: k }); localStorage.removeItem("rh.apikey"); localStorage.removeItem("rh.provider"); })();
 const ai = () => { const a = store.get("ai"); return a && a.key && PROVIDER[a.provider] ? a : null; };
 async function aiText(prompt) {
@@ -850,7 +851,7 @@ const KEYS = [["1 to 5", "Live, Drill, Map, Stories, Job"], ["Space", "Drill: an
 const showKeys = () => openDlg("Keyboard", "Subtext", `<div class="keys">${KEYS.map(([k, w]) => `<div class="row" style="align-items:center"><kbd>${k}</kbd><div class="body">${w}</div></div>`).join("")}</div>`, null);
 function aiSettings() {
   const a = ai(), sel = `<select class="ds-select" id="s-prov">${Object.entries(PROVIDER).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>`;
-  return `${a ? `<div class="row" style="align-items:center"><span class="mi" style="color:var(--status-success-text)">check_circle</span><div class="body">Connected to ${PROVIDER[a.provider]}. <span class="muted">Model: ${esc(a.model || (a.provider === "openrouter" ? "Auto, OpenRouter picks" : AI_MODEL[a.provider]))}${store.get("ailast") ? `, last used ${esc(store.get("ailast"))}` : ""}.</span></div><button type="button" class="ds-button is-small is-minimal" id="s-ai-off">Disconnect</button></div>`
+  return `${a ? `<div class="row" style="align-items:center"><span class="mi" style="color:var(--status-success-text)">check_circle</span><div class="body">Connected to ${PROVIDER[a.provider]}. <span class="muted">Model: ${esc(a.model || AI_MODEL[a.provider])}${store.get("ailast") ? `, last used ${esc(store.get("ailast"))}` : ""}.</span></div><button type="button" class="ds-button is-small is-minimal" id="s-ai-off">Disconnect</button></div>`
     : `<div class="actions"><button type="button" class="ds-button is-small is-primary" id="s-or"><span class="mi">login</span> Sign in with OpenRouter</button></div>
     <div class="two"><div class="ds-field"><label class="ds-field-label" for="s-prov">Or use a key from</label>${sel}</div>${field("s-key", "API key", "")}</div>`}
     ${a ? `<label class="ds-check"><input type="checkbox" id="s-autocoach" ${S.autoCoach ? "checked" : ""}> Coach every graded answer in Drill <span class="muted">(sends each answer)</span></label>` : ""}
@@ -909,7 +910,7 @@ function showSettings(msg, tone = "success") {
     <details class="adv"${advOpen ? " open" : ""}><summary>Advanced</summary><div class="form">
       ${sec("Time")}<div class="two">${num("s-bit", "Answer limit", S.bitMax, "seconds")}${num("s-story", "Story limit", S.storyMax, "seconds")}</div><div class="two">${num("s-warn", "Live amber at", S.warnAt, "seconds")}${num("s-over", "Live red at", S.overAt, "seconds")}</div>
       ${sec("Grading")}<label class="ds-check"><input type="checkbox" id="s-strict" ${S.strict ? "checked" : ""}> Key phrases need the exact words <span class="muted">(off: most of them)</span></label>
-      ${sec("AI model")}${field("s-model", "Model", ai() && ai().model || "", "input", `optional, blank uses ${ai() ? AI_MODEL[ai().provider] : "each provider's default"}`)}
+      ${sec("AI model")}${field("s-model", "Model", ai() && ai().model || "", "input", `optional, blank uses ${ai() ? AI_MODEL[ai().provider] : "each provider's default"}${ai() && ai().provider === "openrouter" ? ". A full setup costs about 15 cents on it and a coached answer about a cent. For cheaper and thinner, type openrouter/auto" : ""}`)}
       ${sec("Look")}<div class="ds-segmented">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button type="button" data-theme="${v}" aria-pressed="${(store.get("theme") || "auto") === v}">${l}</button>`).join("")}</div>
       <div class="actions"><button type="button" class="ds-button is-small" id="s-keys">Keyboard</button><button type="button" class="ds-button is-small" id="s-reset" title="Settings back to the defaults. Your pack and progress stay.">Default settings</button><button type="button" class="ds-button is-small" id="s-progress" title="Pass counts back to zero for every job. Your pack and settings stay.">Reset progress</button><span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-wipe" style="color:var(--status-critical-text)">Factory reset</button></div></div></details>
     </div>`, null, `<span class="spacer"></span><button type="button" class="ds-button is-small" id="bit-cancel">Cancel</button><button type="button" class="ds-button is-small is-primary" id="s-save"><span class="mi">check</span> Save</button>`, true);
