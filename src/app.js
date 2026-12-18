@@ -771,6 +771,7 @@ function showSettings(msg, tone = "success") {
     ${sec("Look")}<div class="ds-segmented">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button type="button" data-theme="${v}" aria-pressed="${(store.get("theme") || "auto") === v}">${l}</button>`).join("")}</div>
     ${sec("AI", "optional, your own account")}${aiSettings()}
     ${sec("Your pack", localStorage.getItem("rh.pack") ? "your answers, stories and jobs, kept in this browser" : "you're on the sample; your first edit makes it yours")}<div class="actions"><button type="button" class="ds-button is-small" id="s-pack"><span class="mi">download</span> Export pack</button>${localStorage.getItem("rh.pack") ? `<span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-sample" style="color:var(--status-critical-text)">Back to the sample</button>` : ""}</div>
+    <div class="ds-field"><label class="ds-field-label" for="s-sheet">Google Sheet <span class="muted" style="font-weight:400">optional; Load signs in with Google, read only, and replaces this browser's pack with the Sheet</span></label><div class="actions" style="flex-wrap:nowrap"><input class="ds-input" id="s-sheet" placeholder="https://docs.google.com/spreadsheets/d/..." value="${esc(store.get("sheet") || "").replace(/"/g, "&quot;")}"><button type="button" class="ds-button is-small" id="s-sheet-load"><span class="mi">table_view</span> Load</button></div></div>
     ${sec("Your progress", "pass counts, settings, the job you're preparing for and your pack, as one file; Import takes this or a pack")}<div class="actions"><button type="button" class="ds-button is-small" id="s-export"><span class="mi">download</span> Export</button><label class="ds-button is-small" for="s-import" tabindex="0" role="button" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}"><span class="mi">upload</span> Import</label><input type="file" id="s-import" accept="application/json" hidden><span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-wipe" style="color:var(--status-critical-text)">Reset all</button></div>
     </div>`, null, `<button type="button" class="ds-button is-minimal is-small" id="s-keys">Keyboard</button><button type="button" class="ds-button is-minimal is-small" id="s-reset">Defaults</button><span class="spacer"></span><button type="button" class="ds-button is-small" id="bit-cancel">Cancel</button><button type="button" class="ds-button is-small is-primary" id="s-save"><span class="mi">check</span> Save</button>`, true);
   if (msg) toast(msg, tone);
@@ -781,6 +782,9 @@ function showSettings(msg, tone = "success") {
   $("#s-import").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text());
     if (j.subtextPack) { const r = Core.merge(j); if (r.error) return showSettings("That pack breaks a rule: " + r.error, "critical"); localStorage.setItem("rh.pack", JSON.stringify(j)); store.set("posting", null); return location.reload(); }
     if (!j.subtext || !j.data) throw 0; for (const [k, v] of Object.entries(j.data)) if (k.startsWith("rh.")) localStorage.setItem(k, v); location.reload(); } catch (x) { showSettings("That file isn't a Subtext export or pack.", "critical"); } };
+  $("#s-sheet-load").onclick = async () => { const url = $("#s-sheet").value.trim(); store.set("sheet", url || null); const b = $("#s-sheet-load"); b.disabled = true;
+    try { const r = Core.sheetToPack(await readSheet(url)); if (r.error) throw new Error("The Sheet breaks a rule. " + r.error); localStorage.setItem("rh.pack", JSON.stringify(r.pack)); store.set("posting", null); location.reload(); }
+    catch (x) { showSettings(x.message, "critical"); } };
   $("#s-wipe").onclick = async () => { if (!await ask("Reset everything?", "Progress, settings and your own pack are deleted from this browser. Export first to keep them.", "Reset all", true)) return; for (const k of Object.keys(localStorage)) if (k.startsWith("rh.")) localStorage.removeItem(k); location.reload(); };
   if ($("#s-key")) $("#s-key").type = "password";
   if ($("#s-or")) $("#s-or").onclick = () => openRouterSignIn();
@@ -791,6 +795,28 @@ function showSettings(msg, tone = "success") {
   $("#s-reset").onclick = () => { Object.assign(S, DEFAULTS); store.set("settings", S); showSettings("Back to the defaults"); };
   $("#s-keys").onclick = showKeys;
   dlg.querySelectorAll("[data-theme]").forEach(b => b.onclick = () => { store.set("theme", b.dataset.theme); applyTheme(); showSettings(); });
+}
+
+// ---------- Google Sheet: the only code that talks to Google, and only when Load is clicked. Read only; the token lives in memory. ----------
+const GOOGLE_CLIENT_ID = "";  // OAuth web client ID for this site's address; see the README, Load from a Google Sheet
+let gToken = null;
+async function googleToken() {
+  if (!GOOGLE_CLIENT_ID) throw new Error("This copy of Subtext has no Google client ID yet. See the README, Load from a Google Sheet.");
+  if (gToken && gToken.exp > Date.now()) return gToken.t;
+  if (!(window.google && google.accounts && google.accounts.oauth2)) await new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.onload = ok; sc.onerror = () => no(new Error("Couldn't reach Google sign-in. Check the connection.")); document.head.appendChild(sc); });
+  return new Promise((ok, no) => google.accounts.oauth2.initTokenClient({ client_id: GOOGLE_CLIENT_ID, scope: "https://www.googleapis.com/auth/spreadsheets.readonly",
+    callback: r => { if (r.error) return no(new Error("Google sign-in didn't finish.")); gToken = { t: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 }; ok(gToken.t); },
+    error_callback: e => no(new Error(e.type === "popup_failed_to_open" ? "The Google sign-in window was blocked. Click Load again." : "Google sign-in was closed.")) }).requestAccessToken());
+}
+async function readSheet(url) {
+  const id = (String(url).match(/\/spreadsheets\/d\/([\w-]+)/) || [])[1];
+  if (!id) throw new Error("Paste the Sheet's address, the one that starts https://docs.google.com/spreadsheets/d/");
+  const tabs = Object.keys(Core.SHEET), tok = await googleToken();
+  const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet?${tabs.map(t => "ranges=" + encodeURIComponent(t)).join("&")}`, { headers: { Authorization: "Bearer " + tok } });
+  if (r.status === 401) gToken = null;
+  if (!r.ok) throw new Error({ 400: `The Sheet needs these tabs: ${tabs.join(", ")}.`, 401: "Google sign-in expired. Click Load again.", 403: "That Google account can't open this Sheet.", 404: "That Sheet wasn't found." }[r.status] || `Google couldn't read the Sheet (${r.status}).`);
+  const j = await r.json();
+  return Object.fromEntries(tabs.map((t, i) => [t, j.valueRanges[i].values || []]));
 }
 
 // ---------- shell ----------

@@ -27,9 +27,48 @@ Prepare:
 
 ## Your data stays in your browser
 
-There's no backend, database or account. The app starts on a sample pack for a made-up person (Sam Rivera, invented numbers). Your first edit saves your own copy in this browser's localStorage. Requisition files go in IndexedDB. Settings exports your pack, or your pack plus your progress, as a JSON file, and imports either one back. Clearing the browser's site data deletes everything, so export to keep a copy.
+There's no backend, database or account. Google sign-in is optional and only for Load from a Google Sheet. The app starts on a sample pack for a made-up person (Sam Rivera, invented numbers). Your first edit saves your own copy in this browser's localStorage. Requisition files go in IndexedDB. Settings exports your pack, or your pack plus your progress, as a JSON file, and imports either one back. Clearing the browser's site data deletes everything, so export to keep a copy.
 
 Every save is checked against the content rules (`Core.merge` in `src/core.js`). Each opener needs a number. Every number a story says has to be in its record. Each interview needs three questions for the interviewer. A save that breaks a rule is refused, with the reason.
+
+## Load from a Google Sheet
+
+You can keep your pack in a private Google Sheet and load it in one click. The Sheet is the master. The app only reads it, so make changes in the Sheet and click Load again. Load replaces the pack in this browser, so edits made in the app are lost on the next Load.
+
+In Settings, Your pack, paste the Sheet's address and click **Load**. The app remembers the address in this browser. Load is the only thing that talks to Google. It signs you in with Google in the browser, asks for read-only access to your Sheets, reads the tabs, checks them against the content rules and saves the pack. No server is involved, and the sign-in lasts only until the page closes. Nothing contacts Google until you click Load.
+
+### The Sheet layout
+
+One tab per table, a header row, then one row per item. Column order doesn't matter, but tab and header names do.
+
+| Tab | One row per | Columns |
+|---|---|---|
+| Settings | setting | key, value. Rows: about, exit, exitKey |
+| Groups | answer group | id, name, icon, color, col |
+| Answers | answer | posting, id, group, title, asks, real, opener, body, truth, exit, proof, keys, max, drill |
+| Stories | story | id, title, say, Situation, Action, Result, Follow-up, Lesson |
+| Postings | interview | id, name, company, role, about, notes, target, fallback, why opener, why body, kill, question 1, question 2, question 3, req url, req text |
+| Rapport | person | posting, who, fact, use, src |
+| Phrases | phrase | kind (followup, how or banned), text, label |
+
+- **Lists** (asks, keys, notes) go one item per line inside the cell. Alt+Enter starts a new line.
+- **proof** is story ids split by commas.
+- **drill** is TRUE or FALSE. Blank means TRUE.
+- **(none)** in a cell means deliberately empty, for example an answer with no exit line.
+- **Answers with a posting.** A blank posting means the answer is used in every interview. With a posting id, a row that reuses a shared answer's id changes only the cells you fill for that interview. A new id adds an answer for that interview only.
+- **Errors** name the tab and row, for example `Answers, row 7: ... needs a number`.
+
+To start from a pack file instead of typing, run `node tools/pack-to-sheet.js my-pack.json out`. It writes one CSV per tab. Make a blank Google Sheet, then use File, Import, Upload once per CSV with "Insert new sheet(s)", and rename each tab to the CSV's name. With no pack file the tool writes a blank template with headers only.
+
+### One-time Google setup for your own copy
+
+The app needs an OAuth client ID for the address it runs at. The live site has one. To run your own copy:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project.
+2. APIs and services, Library: enable the **Google Sheets API**.
+3. OAuth consent screen: choose External and fill in the app name and your email. Under Data access, add the scope `.../auth/spreadsheets.readonly`. Under Audience, leave it in Testing and add yourself as a test user. Google shows an "unverified app" screen at sign-in, which is expected for a personal app in Testing.
+4. Credentials, Create credentials, OAuth client ID: choose Web application. Under Authorized JavaScript origins add your site's address, for example `https://your-site.vercel.app` and `http://localhost:8000`. No redirect URIs are needed.
+5. Put the client ID in `GOOGLE_CLIENT_ID` at the top of the Google Sheet section in `src/app.js`. A client ID isn't a secret. It only works from the addresses you listed.
 
 ## Browser support
 
@@ -66,11 +105,12 @@ AI never runs in Live. (Hear the call's speech model runs in your browser and is
 ## Layout
 
 - `index.html`: the page. It loads the pack, validates it and starts the app.
-- `src/core.js`: pure logic (grading, routing, anchors, the pack rules). Runs in Node for the tests.
+- `src/core.js`: pure logic (grading, routing, anchors, the pack rules, Sheet to pack and back). Runs in Node for the tests.
 - `src/app.js`, `src/app.css`: the app.
 - `src/hear-worker.js`: Hear the call's speech model, in a web worker. It loads the transformers.js library from jsDelivr, pinned to one version.
 - `jgds-tokens.css`, `jgds-bundle.css`: the design system.
 - `sample/pack.json`: the sample pack. A pack is `{content, stories, postings}`. `content` holds the exit line, clusters, follow-up phrases, inside-voice phrases and the base bits. `stories` holds one record per story ID. `postings` holds one entry per interview, with its overrides and extra bits.
+- `tools/pack-to-sheet.js`: turns a pack file into one CSV per Sheet tab.
 - `tests/core.test.js`: one assert per behavior the app depends on.
 
 ## License

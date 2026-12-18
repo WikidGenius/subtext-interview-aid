@@ -120,6 +120,102 @@ const Core = (() => {
     } catch (e) { return { error: e.message }; }
   }
 
-  return { esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, summary, saidAfter, storyNumbers, merge };
+  // ---------- Google Sheet <-> pack. A Sheet is one tab per table, a header row, one row per item. ----------
+  // Lists sit one item per line in a cell; proof is story ids split by commas. Answers rows with a posting
+  // either change a shared answer (same id, only the filled cells) or add one for that interview (new id).
+  const SHEET = {
+    Settings: ["key", "value"],
+    Groups: ["id", "name", "icon", "color", "col"],
+    Answers: ["posting", "id", "group", "title", "asks", "real", "opener", "body", "truth", "exit", "proof", "keys", "max", "drill"],
+    Stories: ["id", "title", "say", "Situation", "Action", "Result", "Follow-up", "Lesson"],
+    Postings: ["id", "name", "company", "role", "about", "notes", "target", "fallback", "why opener", "why body", "kill", "question 1", "question 2", "question 3", "req url", "req text"],
+    Rapport: ["posting", "who", "fact", "use", "src"],
+    Phrases: ["kind", "text", "label"],
+  };
+  const ANS = { group: "cluster" }, LINES = ["asks", "keys"], NONE = "(none)";  // (none): deliberately empty, e.g. an answer with no exit line
+  const lines = v => String(v).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  function bitToRow(b, posting) {
+    const cell = k => { const v = b[ANS[k] || k]; if (v === undefined) return ""; if (LINES.includes(k)) return v.join("\n"); if (k === "proof") return v.join(", "); if (k === "drill") return v ? "TRUE" : "FALSE"; return v === "" ? NONE : String(v); };
+    return SHEET.Answers.map(k => k === "posting" ? posting : cell(k));
+  }
+  function packToSheet(pack) {
+    const C = pack.content, P = Object.values(pack.postings || {});
+    const ans = C.bits.map(b => bitToRow(b, ""));
+    for (const p of P) {
+      for (const [id, o] of Object.entries(p.overrides || {})) ans.push(bitToRow(Object.assign({ id }, o), p.id));
+      for (const b of p.extra || []) ans.push(bitToRow(b, p.id));
+    }
+    const req = p => p.req || {};
+    return {
+      Settings: [SHEET.Settings, ["about", pack.about || ""], ["exit", C.exit], ["exitKey", C.exitKey]],
+      Groups: [SHEET.Groups, ...C.clusters.map(c => SHEET.Groups.map(k => String(c[k] ?? "")))],
+      Answers: [SHEET.Answers, ...ans],
+      Stories: [SHEET.Stories, ...Object.entries(pack.stories || {}).map(([id, s]) => SHEET.Stories.map(k => k === "id" ? id : s[k] || ""))],
+      Postings: [SHEET.Postings, ...P.map(p => [p.id, p.name, p.company, p.role, p.about || "", (p.notes || []).join("\n"), p.target || "", p.fallback || "", (p.why_us || {}).opener || "", (p.why_us || {}).body || "", p.kill || "", ...[0, 1, 2].map(i => (p.questions || [])[i] || ""), req(p).url || "", req(p).text || ""])],
+      Rapport: [SHEET.Rapport, ...P.flatMap(p => (p.rapport || []).map(r => [p.id, r.who || "", r.fact || "", r.use || "", r.src || ""]))],
+      Phrases: [SHEET.Phrases, ...C.followup.map(t => ["followup", t, ""]), ...C.how.map(t => ["how", t, ""]), ...C.banned.map(r => ["banned", r.re, r.label])],
+    };
+  }
+  // tabs: {TabName: [[header...], [row...]]} as the Sheets API returns them (short rows, strings).
+  // Returns {pack} or {error} naming the tab and row, after the same rules as a pack file (merge).
+  function sheetToPack(tabs) {
+    const where = [];  // [tab, row, text that merge errors quote]
+    const read = name => {
+      const t = tabs[name]; if (!t || !t.length) throw new Error(`The Sheet needs a tab named ${name}.`);
+      const head = t[0].map(h => String(h).trim().toLowerCase());
+      const col = SHEET[name].map(h => { const i = head.indexOf(h.toLowerCase()); if (i < 0) throw new Error(`${name}: the header row needs a "${h}" column.`); return i; });
+      return t.slice(1).map((r, i) => ({ n: i + 2, v: Object.fromEntries(SHEET[name].map((h, j) => [h, String(r[col[j]] ?? "").trim()])) })).filter(r => Object.values(r.v).some(Boolean));
+    };
+    const at = (tab, n) => `${tab}, row ${n}`;
+    try {
+      const set = Object.fromEntries(read("Settings").map(r => [r.v.key, r.v.value]));
+      const phrases = read("Phrases");
+      const C = {
+        exit: set.exit || "", exitKey: set.exitKey || "",
+        clusters: read("Groups").map(({ v }) => ({ id: v.id, name: v.name, icon: v.icon, color: v.color, col: +v.col || 0 })),
+        followup: phrases.filter(r => r.v.kind === "followup").map(r => r.v.text),
+        how: phrases.filter(r => r.v.kind === "how").map(r => r.v.text),
+        banned: phrases.filter(r => r.v.kind === "banned").map(r => { try { new RegExp(r.v.text); } catch (e) { throw new Error(`${at("Phrases", r.n)}: "${r.v.text}" isn't a valid pattern.`); } return { re: r.v.text, label: r.v.label }; }),
+        bits: [],
+      };
+      for (const r of phrases) if (!["followup", "how", "banned"].includes(r.v.kind)) throw new Error(`${at("Phrases", r.n)}: kind must be followup, how or banned.`);
+      const stories = {};
+      for (const { n, v } of read("Stories")) {
+        if (!v.id) throw new Error(`${at("Stories", n)}: needs an id.`);
+        if (stories[v.id]) throw new Error(`${at("Stories", n)}: id ${v.id} is used twice.`);
+        stories[v.id] = Object.fromEntries(SHEET.Stories.slice(1).filter(k => v[k]).map(k => [k, v[k]]));
+        where.push(["Stories", n, v.id], ["Stories", n, v.title]);
+      }
+      const postings = {};
+      for (const { n, v } of read("Postings")) {
+        if (!v.id) throw new Error(`${at("Postings", n)}: needs an id.`);
+        if (postings[v.id]) throw new Error(`${at("Postings", n)}: id ${v.id} is used twice.`);
+        postings[v.id] = { id: v.id, name: v.name, company: v.company, role: v.role, about: v.about, notes: lines(v.notes), target: v.target, fallback: v.fallback, why_us: { opener: v["why opener"], body: v["why body"] }, kill: v.kill, questions: [v["question 1"], v["question 2"], v["question 3"]].filter(Boolean), rapport: [], overrides: {}, extra: [], req: v["req url"] || v["req text"] ? { url: v["req url"], text: v["req text"] } : null };
+        where.push(["Postings", n, v.name + ":"], ["Postings", n, v.id + ":"]);
+      }
+      const pid = (tab, n, id) => { if (!postings[id]) throw new Error(`${at(tab, n)}: posting ${id} isn't on the Postings tab.`); return postings[id]; };
+      for (const { n, v } of read("Rapport")) pid("Rapport", n, v.posting).rapport.push({ who: v.who, fact: v.fact, use: v.use, src: v.src });
+      const rows = read("Answers"), shared = new Set(rows.filter(r => !r.v.posting).map(r => r.v.id));
+      for (const { n, v } of rows) {
+        if (!v.id) throw new Error(`${at("Answers", n)}: needs an id.`);
+        const b = {};
+        for (const k of SHEET.Answers.slice(1)) {
+          const x = v[k]; if (!x) continue;
+          if (k === "max" && !(+x > 0)) throw new Error(`${at("Answers", n)}: max must be a number of seconds.`);
+          b[ANS[k] || k] = LINES.includes(k) ? lines(x) : k === "proof" ? x.split(",").map(s => s.trim()).filter(Boolean) : k === "max" ? +x : k === "drill" ? /^(true|yes|1|x)$/i.test(x) : x === NONE ? "" : x;
+        }
+        where.push(["Answers", n, `"${v.title || v.id}"`]);
+        if (!v.posting) { C.bits.push(b); continue; }
+        const P = pid("Answers", n, v.posting);
+        if (shared.has(v.id)) { delete b.id; P.overrides[v.id] = b; } else P.extra.push(b);
+      }
+      const pack = { subtextPack: 1, about: set.about || "", content: C, stories, postings };
+      const err = merge(pack).error;
+      if (err) { const w = ["Answers", "Stories", "Postings"].map(t => where.find(([tab, , s]) => tab === t && s && s.length > 1 && err.includes(s))).find(Boolean); throw new Error(w ? `${at(w[0], w[1])}: ${err}` : err); }
+      return { pack };
+    } catch (e) { return { error: e.message }; }
+  }
+
+  return { esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, summary, saidAfter, storyNumbers, merge, SHEET, packToSheet, sheetToPack };
 })();
 if (typeof module !== "undefined") module.exports = Core;

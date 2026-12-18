@@ -52,4 +52,18 @@ t("merge: three questions per interview", () => assert.match(broken(p => { p.pos
 t("merge: an override on a missing bit is refused", () => assert.match(broken(p => { p.postings.lumen.overrides.ghost = { title: "x" }; }), /ghost/));
 t("merge: a story's say defaults to its Result", () => { const p = JSON.parse(JSON.stringify(sample)); p.stories.X1 = { title: "New", Result: "Cut churn 5%." }; assert.equal(C.merge(p).data.stories.X1.say, "Cut churn 5%."); });
 
+// Google Sheet <-> pack. A sheet is {tab: [[header], [row]]}, as the Sheets API returns it.
+const sheet = (f = () => {}) => { const s = JSON.parse(JSON.stringify(C.packToSheet(sample))); f(s); return C.sheetToPack(s); };
+const row = (s, tab, id) => s[tab].find(r => r[C.SHEET[tab].indexOf("id")] === id);
+const same = p => assert.deepEqual(C.merge(p).data, C.merge(sample).data);
+t("sheet: the sample round-trips to the same app data", () => same(sheet().pack));
+t("sheet: header order doesn't matter, and blank rows are skipped", () => same(sheet(s => { s.Groups = s.Groups.map(r => r.slice().reverse()); s.Stories.splice(2, 0, [], ["", " "]); }).pack));
+t("sheet: a missing tab is named", () => assert.match(sheet(s => { delete s.Stories; }).error, /tab named Stories/));
+t("sheet: a missing column is named", () => assert.match(sheet(s => { s.Postings[0] = s.Postings[0].map(h => h === "kill" ? "kil" : h); }).error, /Postings.*"kill"/));
+t("sheet: a broken rule names the Answers row", () => assert.match(sheet(s => { row(s, "Answers", "team")[C.SHEET.Answers.indexOf("opener")] = "I like customers."; }).error, /^Answers, row 3: .*needs a number/));
+t("sheet: a story number not in its record names the Stories row", () => assert.match(sheet(s => { row(s, "Stories", "CS01")[C.SHEET.Stories.indexOf("say")] += " It saved 77 hours."; }).error, /^Stories, row 2: .*77/));
+t("sheet: an unknown posting is named", () => assert.match(sheet(s => { s.Rapport[1][0] = "ghost"; }).error, /^Rapport, row 2: posting ghost/));
+t("sheet: three questions per interview names the Postings row", () => assert.match(sheet(s => { s.Postings[1][C.SHEET.Postings.indexOf("question 3")] = ""; }).error, /^Postings, row 2: .*three questions/));
+t("sheet: a posting row with a shared id overrides only its filled cells", () => { const p = sheet(s => { const r = C.SHEET.Answers.map(() => ""); r[0] = "lumen"; r[1] = "intro"; r[C.SHEET.Answers.indexOf("real")] = "Changed?"; s.Answers.push(r); }).pack; assert.deepEqual(p.postings.lumen.overrides.intro, { real: "Changed?" }); });
+
 console.log(`core tests: ${n} passed`);
