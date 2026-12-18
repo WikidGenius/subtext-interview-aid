@@ -160,10 +160,9 @@ details.story .dbrec a{color:var(--accent-text)}
 .ds-button.is-icon.is-big{width:48px}
 /* floating window */
 .pip{padding:14px;display:grid;gap:12px;background:var(--bg);color:var(--text);min-height:100vh;box-sizing:border-box}
-.pip-top{display:flex;align-items:center;gap:14px}
-.pip .light{width:96px;height:96px;font-size:34px;border-width:5px}
+.pip{grid-template-columns:auto 1fr;align-items:start}.pip .light{width:64px;height:64px;font-size:24px;border-width:4px}.pip .light.idle{font-size:11px}.pip .light.stop{font-size:16px}
 .pip .heard{white-space:normal;font-size:var(--type-size-caption)}
-.pip-card{background:var(--surface);border-radius:var(--radius-card);padding:16px;box-shadow:var(--shadow-low);overflow:auto;max-height:calc(100vh - 150px)}
+.pip-card{background:var(--surface);border-radius:var(--radius-card);padding:16px;box-shadow:var(--shadow-low);overflow:auto;height:calc(100vh - 28px);box-sizing:border-box}
 .pip-card .display{font-size:18px;line-height:1.35;margin:2px 0 8px}
 .pip-card .anchors .ds-pill{min-height:24px;font-size:var(--type-size-caption)}
 .session h3{margin:0 0 var(--space-2);font-size:var(--type-size-heading)}
@@ -300,8 +299,6 @@ details.say .script{margin-top:var(--space-2)}
 /* Live mirrors Drill: question, decode, then what you say; the light sits where Drill's mic does. */
 .feeditem{display:grid;gap:var(--space-4)}
 .feeditem .q:empty::before{content:"Listening";color:var(--muted)}
-.feeditem .decode{animation:rise .35s .5s var(--ease) both}
-.feeditem .say{animation:rise .35s .9s var(--ease) both}
 .say .cap{margin:0 0 6px}
 .say .opener{font-size:24px;line-height:1.4}
 .say .opener.story{font-size:19px;font-weight:500;line-height:1.5}
@@ -310,7 +307,7 @@ details.say .script{margin-top:var(--space-2)}
 #earlier .ugh{display:none}
 #earlier .display{font-size:20px}
 #earlier .say .opener{font-size:18px}
-.pip-card .ask{padding:0 0 8px}.pip-card .decode{padding:10px 12px}.pip-card .decode .meant{font-size:17px}.pip-card .ugh,.pip-card .pill-row{display:none}
+.pip-card .ask{padding:0 0 8px}.pip-card .decode{padding:10px 12px}.pip-card .decode .meant{font-size:17px}.pip-card .ugh{display:none}
 .pip-card .say{padding:8px 0 0;box-shadow:none;background:none;animation:none}.pip-card .say .opener{font-size:16px}
 /* Job page */
 .jobcard header h2{margin:0;font-size:30px;line-height:1.15}
@@ -356,3 +353,18 @@ details.adv{border-top:1px solid var(--border-subtle, var(--border-strong));padd
 details.adv summary{cursor:pointer;font-weight:var(--type-weight-semibold);color:var(--accent-text)}
 details.adv[open] summary{margin-bottom:var(--space-3)}
 svg.wm,svg.dec,.wordmark{overflow:visible}  /* the drawings touch their frames; at 125% or 150% display scaling the edges were shaved off */
+
+/* Live's calm card: one line to read, the rest behind More. One card on screen, the others in a quiet row. */
+.glyph{font-size:18px;vertical-align:-4px}
+.feeditem[hidden]{display:none}
+.feeditem:not([hidden]){animation:calm .25s ease-out}
+@keyframes calm{from{opacity:.35}}
+.feeditem .q,.pip-card .q{color:var(--muted);font-size:var(--type-size-dense);line-height:1.4}
+.say .more{margin-top:var(--space-3)}
+.say .more summary{cursor:pointer;color:var(--muted);font-size:var(--type-size-dense)}
+.say .more .meant{margin:var(--space-2) 0;font-size:var(--type-size-dense)}
+.say .anchors:empty{display:none}
+.crumbs{display:flex;flex-wrap:wrap;gap:8px}
+.crumb[aria-current]{border-color:var(--text);font-weight:600}
+.crumb.is-new{border-color:var(--sig);box-shadow:0 0 0 2px color-mix(in srgb,var(--sig) 25%,transparent)}
+@media (prefers-reduced-motion:reduce){.feeditem:not([hidden]){animation:none}}

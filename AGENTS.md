@@ -18,6 +18,7 @@ It's a static site with no build step and no backend: plain HTML, CSS and JavaSc
 ```bash
 python -m http.server 8000        # then open http://localhost:8000
 node tests/core.test.js           # Node 18+, prints "core tests: N passed"
+node tools/replay.js sample/pack.json sample/call.txt   # scores Live's card logic on a made-up call
 ```
 
 `node --test` doesn't work here: the test file is a plain script with its own runner. Run the tests after any change to `src/core.js` or the sample pack.
@@ -36,6 +37,7 @@ Vercel, linked to this GitHub repo. Every push to `main` deploys production at h
 
 ## Open
 
+- **Live's card logic** (`Core.tracker`) is phrase lists, tuned on one real recruiter call and one made-up call. Score any change with `tools/replay.js` before and after. Real call transcripts stay out of the repo. The card and the Float window still have the old look.
 - **Google client ID** is set for the live site and localhost:8765. Another address needs its own origin added in the Google Cloud client, or its own client ID.
 - **Hear the call** has only been tested on recorded audio, not on a real call. Tab audio capture and Picture-in-Picture need a real check.
 - **First-run setup** (`onboarding()` in `src/app.js`) builds a pack with `Core.freshPack`: the sample's base answers marked `starter`, the person's stories and one job. The starter banner asks them to rewrite the base answers, or with AI on, drafts them from their stories (`draftBase`, `Core.applyDrafts`). The resume path (`storiesPrompt`) and the base answer drafts have only been tried with a mocked reply, not a real AI provider.

@@ -1,0 +1,30 @@
+# A made-up hiring manager call for the sample pack. T: them, M: you, = the answer that should come up after the lines above.
+# Run it: node tools/replay.js sample/pack.json sample/call.txt
+T: Thanks for making the time. I run customer success here at Lumen Health, and I've got about forty minutes. I read your resume last night, so I don't need the full tour. Why don't you walk me through your background, the short version.
+= intro
+M: Sure. I've spent six years in customer success, the last three at Brightline leading a team of four.
+T: Okay. Good. So here's my situation. We sell to hospital systems and clinics, and the sales cycle is long, and then once they sign it takes forever to get them live. Our implementation team is stretched. Half the accounts that leave us never really got going in the first place. So I think a lot about the first month. How do you think about onboarding?
+= onboarding
+M: I start with time to first value. At Brightline we cut it from 41 days to 19.
+T: Nineteen days. I like that. Our number is worse than that. The other side of it is that the accounts that do get live still leave more than I'd like. The board looks at net revenue retention every quarter and it's flat. Healthcare buyers are slow and careful. So how would you reduce churn here?
+= retention
+M: I'd start with the accounts at risk in the next two quarters.
+T: Right. Now, the team. I'll be straight with you. This team is nine people today, with two team leads, and it's been without a director since March. They're good, but they're tired. I need somebody who has managed people through a rough stretch, not just somebody who's good with accounts.
+= team
+M: I've led four people directly, and I ran a cross-functional group of eleven on the renewal project.
+T: Got it. And why are you leaving Brightline?
+= leave
+M: I've done what I came to do there. The team is stable and the next step isn't open.
+T: Fair. Okay, I've been talking a lot. Let me pause there. What questions do you have for me?
+= close
+M: What does the team think is the biggest thing in their way right now?
+T: Honestly, tooling. They've got a health score nobody trusts, and renewals come up as a surprise. I'd say that and onboarding handoffs from sales. The strengths are there, the people care about the customers, but the systems fight them.
+M: And how do you work with the compliance team on security reviews?
+T: We have a compliance lead who handles the HIPAA side and the security questionnaire for each hospital. Your team would pull them in during onboarding. It's slow but it works.
+M: Is there a budget for tooling this year?
+T: There's some budget, yes. Not huge. I'd want a plan for the first quarter before I commit to a range.
+M: That makes sense. Those were my main ones.
+T: Great. Then last thing from me. What are you looking for in terms of salary?
+= comp
+M: I'm targeting 165.
+T: Okay, that's inside what we have. I'll talk to the recruiter and you'll hear from us by Friday. Thanks again.

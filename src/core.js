@@ -58,6 +58,65 @@ const Core = (() => {
   // The runners-up, for the "Or" buttons on a Live card.
   const rank = (utterance, bits) => scores(utterance, bits).map(x => x.b);
 
+  // ---------- Live's card logic: given what they just said, which answer to cue, if any. ----------
+  // A cue needs a reason: they asked you something (ASKS), or they described a need you have an answer for (NEEDS, several of its words).
+  // Whole words only. A card is cued once per call. While you're the one asking, only a direct question brings a card.
+  // ponytail: phrase lists, not understanding. A question worded outside ASKS and INTENT is missed. Upgrade path: an in-browser model that matches by meaning. Score changes with tools/replay.js.
+  const ASKS = /\b(tell me|walk me through|talk me through|give you the floor|let's talk|how about|what about|wanted to (\w+ ){0,3}(verify|confirm|ask|check)|were you|are you|have you|do you|did you|can you|could you|would you|how do you|how did you|how would you|how are you|what's your|what is your|what are your|what would you|why did you|why are you|why do you|what questions|any questions|love to (\w+ ){0,3}(hear|get|know|learn|understand|give you))\b/;
+  const NEEDS = /\b(looking for|we need|need somebody|need someone|somebody (who|that)|someone (who|that))\b/;
+  const MYASK = /\?|\b(is there|are there|is that right|what's the|what is the|what are the|who does|how does|how many)\b/;
+  // How recruiters and interviewers word the standard questions, by answer id. A pack's own keys add to these.
+  const INTENT = {
+    comp: ["base salary", "salary range", "posting range", "pay range", "on a base", "compensation expectations", "salary expectations"],
+    leave: ["active on the market", "actively looking", "on the market", "what has you looking", "why are you exploring", "open to a move"],
+    close: ["what questions", "questions can i answer", "questions do you have", "questions for us"],
+    intro: ["tell me about yourself", "walk me through your background", "walk me through your resume"],
+  };
+  const stem = w => w.length > 3 ? w.replace(/s$/, "") : w;
+  const clean = t => String(t).toLowerCase().replace(/[‘’]/g, "'").replace(/\byou know\b/g, " ");
+  const toks = t => clean(t).replace(/[^a-z0-9%$ ]/g, " ").split(/\s+/).filter(Boolean).map(stem);
+  function tracker(bits, { company = "" } = {}) {
+    const key = k => " " + toks(k).join(" ") + " ";
+    const B = bits.map(b => ({ b, bag: new Set(toks([...(b.asks || []), ...(b.keys || []), b.title || ""].join(" ")).filter(x => x.length > 2 && !STOP.has(x))),
+      keys: [...(b.keys || []), ...(INTENT[b.id] || [])].map(key).filter(k => k.trim()) }));
+    // The company's name, as a speech model may hear it ("bright line" for Brightline): one or two words that start the same and run about as long.
+    const co = clean(company).replace(/[^a-z0-9]/g, ""), pre = co.slice(0, Math.ceil(co.length * 0.6));
+    const named = tk => co.length > 2 && tk.some((w, i) => [w, w + (tk[i + 1] || "")].some(x => co.length < 6 ? x === co : x.startsWith(pre) && Math.abs(x.length - co.length) <= 2));
+    const df = {}; for (const x of B) for (const w of x.bag) df[w] = (df[w] || 0) + 1;
+    // n: rare shared words count most, a key phrase counts 3. wide: how many different words matched.
+    const score = (tk, asked) => { const t = " " + tk.join(" ") + " ", seen = new Set(tk), us = asked && named(tk);
+      return B.map(x => { const hit = [...seen].filter(w => x.bag.has(w)), ks = x.keys.filter(k => t.includes(k));
+        return { b: x.b, n: hit.reduce((s, w) => s + 1 / df[w], 0) + 3 * ks.length + (us && x.b.id === "whyus" ? 3 : 0), wide: new Set([...hit, ...ks.flatMap(k => k.trim().split(" "))]).size }; }).sort((p, q) => q.n - p.n); };
+    const best = (tk, min, asked) => { const s = score(tk, asked); return s[0] && s[0].n >= min && !(s[1] && s[1].n === s[0].n) ? s[0] : null; };
+    const st = { ctx: [], shown: new Set(), asking: false, last: -1e9, tail: "" };
+    const show = (b, kind, at) => { if (st.shown.has(b.id)) return kind === "question" ? { bit: b, kind, again: true } : null; st.shown.add(b.id); st.last = at; return { bit: b, kind }; };
+    return {
+      state: st, score: text => score(toks(text), true),
+      // What they said, a sentence or a few. Returns {bit, kind: "question" | "topic", again} or null.
+      their(text, at = Date.now()) {
+        let out = null;
+        // ponytail: a punctuated chunk that ends mid-sentence is held and joined to the next one, so a question cut in two by the 12-second cap still reads whole. If the speech model drops the last full stop at a real pause, that sentence waits for their next words.
+        const parts = (st.tail + " " + text).match(/[^.?!]+[.?!]*/g) || []; st.tail = "";
+        if (/[.?!]/.test(text) && parts.length && !/[.?!]\s*$/.test(text)) st.tail = parts.pop();
+        for (const s of parts) {
+          const tk = toks(s); if (!tk.length) continue;
+          st.ctx = st.ctx.concat(tk).slice(-70);
+          // A cue with nothing after it is a question still on its way ("can you"): wait for the rest.
+          const c = clean(s), cues = [...c.matchAll(new RegExp(ASKS.source, "g"))].filter(m => toks(c.slice(m.index + m[0].length)).length > 0);
+          if (cues.length) {  // the question itself first, from its cue on; if it names no topic ("does that fit?"), what led up to it
+            const hit = cues.map(m => best(toks(c.slice(m.index)), 2, true)).find(Boolean) || best(st.ctx, 2.5, true); if (!hit) continue;
+            st.asking = hit.b.id === "close"; out = show(hit.b, "question", at) || out;
+          } else if (!st.asking && at - st.last > 15000 && NEEDS.test(st.ctx.slice(-60).join(" "))) {
+            const hit = best(st.ctx.slice(-60), 2.5); if (hit && hit.wide >= 3) out = show(hit.b, "topic", at) || out;
+          }
+        }
+        return out;
+      },
+      // What you said. A question of yours means they're about to answer you, not ask you.
+      mine(text) { if (words(text).length < 4) return; st.ctx = []; if (MYASK.test(clean(text))) st.asking = true; },
+    };
+  }
+
   // Session review: turns longer than 15 words count as answers (the mic can't tell who's talking).
   function summary(turns, banned, limit = 45) {
     const ans = turns.filter(t => words(t.text).length > 15); if (!ans.length) return null;
@@ -248,6 +307,6 @@ const Core = (() => {
   // On calls, Auto: the default audio output's name says headphones or not. No name (no mic permission yet) means speakers.
   const isHeadphones = label => /headphone|headset|airpods|buds|earphone|earbud|bluetooth/i.test(label || "");
 
-  return { isHeadphones, freshPack, draftable, applyDrafts, packCounts, esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, summary, saidAfter, storyNumbers, merge, SHEET, packToSheet, sheetToPack };
+  return { isHeadphones, freshPack, draftable, applyDrafts, packCounts, esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, tracker, summary, saidAfter, storyNumbers, merge, SHEET, packToSheet, sheetToPack };
 })();
 if (typeof module !== "undefined") module.exports = Core;

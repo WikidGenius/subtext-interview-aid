@@ -88,4 +88,17 @@ t("packCounts: plural words", () => { assert.equal(C.packCounts(sample), "4 stor
 
 t("isHeadphones: headset names yes, speakers and blank no", () => { for (const l of ["Default - Headphones (Realtek)", "AirPods Pro", "Jabra Evolve Headset", "Galaxy Buds2", "Bluetooth Audio"]) assert.equal(C.isHeadphones(l), true, l); for (const l of ["Speakers (Realtek Audio)", "", undefined, "MacBook Pro Speakers"]) assert.equal(C.isHeadphones(l), false, String(l)); });
 
+// Live's card logic. The made-up call in sample/call.txt is the wider check: node tools/replay.js sample/pack.json sample/call.txt
+const trk = () => C.tracker(C.merge(sample).data.postings[0].bits.filter(b => b.drill !== false), { company: "Lumen Health" });
+const cue = r => r && !r.again ? r.bit.id + ":" + r.kind : null;
+t("tracker: a question at the end of a long turn brings its card", () => { assert.equal(cue(trk().their("We sell to hospital systems and the sales cycle is long and once they sign it takes forever to get them live, and half the accounts that leave us never really got going. So how do you think about onboarding?")), "onboarding:question"); });
+t("tracker: talk with no question and no need brings nothing", () => { const k = trk(); for (const s of ["We have about a thousand people, and the range of customers is wide.", "The board looks at retention every quarter.", "Our decisions are based on the numbers."]) assert.equal(k.their(s), null, s); });
+t("tracker: whole words only", () => { assert.equal(trk().their("Can you tell me how your work was based in the regions?"), null); });
+t("tracker: an answer comes up once", () => { const k = trk(); assert.equal(cue(k.their("Why are you leaving Brightline?")), "leave:question"); const again = k.their("So why are you looking?"); assert.equal(again.again, true); assert.equal(cue(again), null); });
+t("tracker: a need they describe brings a topic card", () => { assert.equal(cue(trk().their("This team is nine people with two team leads. I need somebody who has managed people through a rough stretch.", 1e6)), "team:topic"); });
+t("tracker: nothing comes up while they answer your questions, until they ask you one", () => { const k = trk(); k.their("What questions do you have for me?"); k.mine("Is there a budget for tooling this year?");
+  assert.equal(k.their("I need somebody who has managed people and run a team, a real people manager.", 1e6), null); assert.equal(cue(k.their("What are you looking for in terms of salary?", 2e6)), "comp:question"); });
+t("tracker: a question cut across two chunks still lands", () => { const k = trk(); assert.equal(k.their("Okay. Good to know. So why are you"), null); assert.equal(cue(k.their("leaving Brightline? Just curious.")), "leave:question"); });
+t("tracker: the company's name as a speech model hears it lands on why us", () => { assert.equal(cue(C.tracker([{ id: "whyus", title: "Why us", asks: ["Why this company?"], keys: ["why us"] }, { id: "comp", title: "Salary", asks: ["What are your salary requirements?"], keys: ["salary"] }], { company: "Brightline" }).their("I wanted to verify you used bright line before.")), "whyus:question"); });
+
 console.log(`core tests: ${n} passed`);

@@ -10,6 +10,7 @@ const TABS = [
 const $ = s => document.querySelector(s);
 const { esc, mark, anchors, words, NUM, hitAnchor } = Core;
 // The anchor strip: *phrases* and numbers from the bit, in order.
+const glyph = b => { const g = CL.find(c => c.id === b.cluster); return g ? `<span class="mi glyph" style="color:${g.color}">${g.icon}</span> ` : ""; };
 const strip = b => { const a = anchors(b); return a.length ? `<div class="anchors">${a.map(x => `<span class="ds-pill">${mark(x)}</span>`).join("")}</div>` : ""; };
 const store = { get: k => { try { return JSON.parse(localStorage.getItem("rh." + k)); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem("rh." + k, JSON.stringify(v)); } catch (e) {} } };
 const POST = DATA.postings.find(p => p.id === store.get("posting")) || DATA.postings[0];
@@ -459,7 +460,7 @@ const drill = {
         ${m ? `<p class="muted" style="margin-top:var(--space-4)">Mock ${m.results.length} of ${m.n}. Next question in a moment. <button type="button" class="ds-button is-minimal is-small" id="d-endmock">Stop the mock</button></p>` :
         `${aiBlock(this.coach, o => `<p class="cap">Coach</p><p>${esc(o.note || "")}</p>${o.followup ? `<p class="cap">They might ask next</p><div class="followq">${esc(o.followup)}</div><div class="actions"><button type="button" class="ds-button is-primary" id="d-follow"><span class="mi">mic</span> Answer it</button></div>` : ""}`)}
         <div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button>${this.coach ? "" : aiBtn("d-coach", "Coach me", "the question, your prepared answer and what you said")}<button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek</button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}<span class="spacer"></span><button type="button" class="ds-button" id="d-next">Next</button></div>`}`; }
-    return `<div class="ask"><div class="pill-row"><span class="muted">${lv === "hard" && !graded ? "" : esc(b.title)}${s ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(s.title)}` : ""}</span>${m ? `<span class="ds-pill is-info" style="margin-left:auto">Mock ${Math.min(m.results.length + 1, m.n)} of ${m.n}</span>` : ""}</div>
+    return `<div class="ask"><div class="pill-row"><span class="muted">${lv === "hard" && !graded ? "" : glyph(b) + esc(b.title)}${s ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(s.title)}` : ""}</span>${m ? `<span class="ds-pill is-info" style="margin-left:auto">Mock ${Math.min(m.results.length + 1, m.n)} of ${m.n}</span>` : ""}</div>
         ${q}${revealed && (graded || lv !== "hard") ? decode(t.real, graded ? (r.empty ? "what" : r.pass ? "meh" : "unimpressed") : "live", held) : ""}${revealed && !graded && lv === "easy" && !this.mock ? hint(t) : ""}</div>
       <div class="ds-card">${stage}</div>${dots(b.id)}`;
   },
@@ -502,7 +503,7 @@ function showRapport(i) {
 const live = {
   on: false, answering: 0, rec: null, t0: 0, lastHeard: 0, text: "", heard: "", timer: null, stopUntil: 0, cue: null, restart: null, turns: [], report: "", feed: [], shown: 0,
   start() {
-    if (!SR || this.on) return; this.on = true; this.answering = 0; this.theirs = ""; this.t0 = 0; this.text = ""; this.heard = ""; this.turns = []; this.report = ""; this.cue = null; this.feed = []; this.shown = 0; this.painted = ""; this.reported = null;
+    if (!SR || this.on) return; this.on = true; this.answering = 0; this.theirs = ""; this.t0 = 0; this.text = ""; this.heard = ""; this.turns = []; this.report = ""; this.cue = null; this.feed = []; this.shown = 0; this.view = null; this.at = -1; this.painted = ""; this.reported = null; this.tr = Core.tracker(drillable, { company: POST.company });
     const n = $("#now"), e = $("#earlier"); if (n) n.innerHTML = beforeCall(); if (e) e.innerHTML = "";
     holdMic();
     // Recognition ends on its own every so often; re-arm it, but not while the tab is hidden, and not forever if it dies at once (five quick ends = give up).
@@ -528,29 +529,28 @@ const live = {
     const fresh = finals.join(" ") + " " + interim;
     if (BANNED.some(b => b.re.test(fresh))) this.stopUntil = now + 2500;
     const open = () => { const x = this.feed[this.feed.length - 1]; return x && x.open ? x : null; };
-    for (const f of finals) { this.text += " " + f; if (mic && !open() && !this.answering) this.route(f); }
-    if (mic && interim && !open() && !this.answering) this.route(interim);
-    const top = mic && open(); if (top) { top.q = (this.text + " " + interim).trim().split(/\s+/).slice(-25).join(" ");
-      const b = !top.story && Core.route(top.q, drillable); if (b && b.id !== top.bit.id) { top.bit = this.cue = b; top.rebuild = true; } }
+    // Finished phrases only: a caption that is still changing never brings up a card. With Hear the call on, the mic is you, and a question of yours holds the cards.
+    for (const f of finals) { this.text += " " + f; if (!mic) this.tr.mine(f); else if (!open() && !this.answering) this.route(f); }
+    const top = mic && open(); if (top) top.q = (this.text + " " + interim).trim().split(/\s+/).slice(-25).join(" ");
     this.heard = said.split(/\s+/).slice(-12).join(" ");
   },
-  // Core.route: word overlap with the bit's questions and keys, so "tell me a bit about yourself" still lands on the intro.
+  // Core.tracker decides: a card when they ask you something or describe a need you have an answer for, and each answer once.
   route(f) {
     // A follow-up on the current card: add the story behind it (next proof ID each time), instead of a new bit.
     if (this.cue && Core.isFollowup(f, FOLLOW)) { const ids = this.cue.proof.filter(x => STORY[x]); if (ids.length) { const n = this.feed.filter(x => x.story && x.bit.id === this.cue.id).length; const sid = ids[n % ids.length]; const last = this.feed[this.feed.length - 1]; if (!(last && last.story === sid)) this.add({ bit: this.cue, story: sid }); return; } }
-    const best = Core.route(f, drillable); if (!best) return;
-    if (this.cue && this.cue.id === best.id) return;  // the same question still streaming in: keep the card that's up
-    this.add({ bit: best });
+    const c = this.tr.their(f); if (!c) return;
+    if (c.again) { this.cue = c.bit; return; }  // asked again: its card is already on the page, and "tell me more" now follows it
+    return this.add({ bit: c.bit });
   },
-  add(o) { const item = Object.assign({ at: Date.now(), open: true, q: "", alts: [] }, o); if (!o.story) this.cue = o.bit; this.feed.push(item); return item; },
+  add(o) { const item = Object.assign({ at: Date.now(), open: true, q: "", alts: [] }, o); if (!o.story) { this.cue = o.bit; this.tr.state.shown.add(o.bit.id); } this.feed.push(item); return item; },
   // A question ends: lock its caption and offer the two runners-up, in case it landed on the wrong answer.
-  close(item) { item.open = false; item.alts = item.story ? [] : Core.rank(item.q, drillable).filter(b => b.id !== item.bit.id).slice(0, 2); item.altsDirty = true; },
+  close(item) { item.open = false; item.alts = item.story ? [] : this.tr.score(item.q).filter(x => x.n >= 1 && x.b.id !== item.bit.id).slice(0, 2).map(x => x.b); item.altsDirty = true; },
   // "Not it?": swap the card to a runner-up. The one it was becomes a runner-up.
   swap(btn) {
     const d = btn.closest(".feeditem"), item = this.feed.find(x => x.el === d), b = bitById[btn.dataset.alt]; if (!item || !b) return;
     item.alts = [item.bit, ...item.alts.filter(x => x.id !== b.id)].slice(0, 2); item.bit = b; item.story = null;
-    if (item === this.feed[this.feed.length - 1]) { this.cue = b; pipShow(d); }
-    d.innerHTML = cardHtml(item); item.qShown = item.q;
+    if (item === this.feed[this.feed.length - 1]) this.cue = b;
+    d.innerHTML = cardHtml(item); item.qShown = item.q; pipShow(d);
   },
   // N, or the New question button: they've asked something new. Ends your turn and tries the last words heard; otherwise the next question gets the card.
   newQuestion() {
@@ -560,14 +560,13 @@ const live = {
     if (best) this.add({ bit: best, q: this.heard }); else toast("Listening for the next question", "info");
     this.painted = ""; this.paint();
   },
-  // What the interviewer said, from the call's own audio (Hear the call). Interim text captions the open card; the final text locks it.
+  // What the interviewer said, from the call's own audio (Hear the call). Text still changing only shows under the light; a finished stretch can bring up a card.
   their(text, final) {
     if (!this.on || /^\s*[\[(*]/.test(text) || Core.words(text).length < 2) return;  // [BLANK_AUDIO], (music), a lone "you"
     this.theirs = text.split(/\s+/).slice(-12).join(" ");
-    const last = this.feed[this.feed.length - 1], open = last && last.open && last.their ? last : null;
-    if (open) { open.q = text; const b = !open.story && Core.route(text, drillable); if (b && b.id !== open.bit.id) { open.bit = this.cue = b; open.rebuild = true; } }
-    else { const n = this.feed.length; this.route(text); if (this.feed.length > n) Object.assign(this.feed[n], { their: true, q: text }); }
-    const top = this.feed[this.feed.length - 1]; if (final && top && top.their && top.open) this.close(top);
+    if (!final) return;
+    const n = this.feed.length; this.route(text);
+    if (this.feed.length > n) { const item = this.feed[n]; item.q = (text.match(/[^.?!]+[.?!]*\s*$/) || [text])[0].trim(); this.close(item); }
   },
   paint() {
     const el = $("#light"); if (!el) return;
@@ -583,19 +582,25 @@ const live = {
       const mb = $("#mic-banner"); if (mb) mb.innerHTML = micBanner();
       const b = $("#l-toggle"); if (b) { b.innerHTML = this.on ? `<span class="mi">stop</span> Stop` : `<span class="mi">mic</span> Start`; b.className = "ds-button is-big " + (this.on ? "is-stop" : "is-primary"); }
       const h = $("#heard"); if (h) h.textContent = !this.on ? "" : hearCall.on ? (this.theirs ? "They said: " + this.theirs : "Listening to the call") : this.answering ? "Your turn. Listening for the next question after you pause." : this.heard ? "Heard: " + this.heard : "Listening for a question";
-      pipPaint(cls, txt, this.on ? this.heard : "");
+      pipPaint(cls, txt);
     }
-    // The newest question sits where Drill's question sits, above the light. The one it replaces moves to the top of Earlier, kept for the record.
-    const now$ = $("#now"); if (now$) { while (this.shown < this.feed.length) { const item = this.feed[this.shown++]; const d = document.createElement("div"); d.className = "feeditem"; d.innerHTML = cardHtml(item); item.el = d;
-      const prev = now$.querySelector(".feeditem"); if (prev) $("#earlier").prepend(prev); now$.appendChild(d); pipShow(d); }
-      const w = $("#earlier-wrap"); if (w) w.hidden = this.feed.length < 2; }
-    const top = this.feed[this.feed.length - 1];
-    if (top && top.el && top.rebuild) { top.rebuild = false; top.el.innerHTML = cardHtml(top); top.qShown = top.q; pipShow(top.el); }
-    else if (top && top.el && top.qShown !== top.q) { top.qShown = top.q; top.el.querySelector(".q").textContent = top.q; pipShow(top.el); }
+    // One card on screen. A new one takes its place, unless you've stepped back to an earlier one: then it waits in the row below, marked new.
+    const now$ = $("#now"), n = this.feed.length; let fresh = false;
+    if (now$) { while (this.shown < n) { const item = this.feed[this.shown++]; const d = document.createElement("div"); d.className = "feeditem"; d.hidden = true; d.innerHTML = cardHtml(item); item.el = d; now$.appendChild(d); fresh = true; }
+      const at = this.view == null ? n - 1 : this.view;
+      if (n && (fresh || at !== this.at)) { this.at = at; this.feed.forEach((x, i) => { x.el.hidden = i !== at; });
+        $("#earlier").innerHTML = this.feed.map((x, i) => `<button type="button" class="ds-button is-small crumb${i > at && this.view != null ? " is-new" : ""}" data-card="${i}"${i === at ? ' aria-current="true"' : ""}>${glyph(x.bit)}${esc(x.story ? STORY[x.story].title : x.bit.title)}</button>`).join("");
+        pipShow(this.feed[at].el); }
+      const w = $("#earlier-wrap"); if (w) w.hidden = n < 2; }
+    const top = this.feed[n - 1], seen = top && top === this.feed[this.at];
+    if (top && top.el && top.rebuild) { top.rebuild = false; top.el.innerHTML = cardHtml(top); top.qShown = top.q; if (seen) pipShow(top.el); }
+    else if (top && top.el && top.qShown !== top.q) { top.qShown = top.q; top.el.querySelector(".q").textContent = top.q; if (seen) pipShow(top.el); }
     if (top && top.el && top.altsDirty) { top.altsDirty = false; top.el.querySelector(".alts").outerHTML = altsHtml(top); }
     const e = $("#feed-empty"); if (e && e.hidden !== this.feed.length > 0) e.hidden = this.feed.length > 0;
     const r = $("#l-score"); if (r && this.reported !== this.report) { this.reported = this.report; r.innerHTML = this.report; if (this.report) r.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "end" }); }
   },
+  // Left and right arrows, or a click in the row of cards. Stepping onto the newest card goes back to following new ones.
+  go(i) { if (!this.feed.length) return; i = Math.max(0, Math.min(this.feed.length - 1, i)); this.view = i === this.feed.length - 1 ? null : i; this.paint(); },
   // After Stop: for each card, the answer is what was said between that card and the next. Mark each anchor said or missed.
   coverage() {
     this.feed.forEach((item, i) => {
@@ -610,10 +615,12 @@ const live = {
 const altsHtml = item => `<div class="alts">${item.alts && item.alts.length ? `<span class="muted">Not it?</span>${item.alts.map(b => `<button type="button" class="ds-button is-small" data-alt="${b.id}">${esc(b.title)}</button>`).join("")}` : ""}</div>`;
 function cardHtml(item) {
   const t = item.story ? storyOf(item.story) : item.bit, s = item.story && STORY[item.story], behind = STORY[(t.proof || []).find(x => STORY[x])];
-  // Drill's layout: what they asked, then what they mean, then what you say.
-  return `<div class="ask"><div class="pill-row"><span class="muted">${esc(item.bit.title)}${s ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(s.title)}` : ""}</span></div>
-    <div class="display q">${esc(item.q || "")}</div>${altsHtml(item)}${decode(t.real, "live")}</div>
-    <div class="ds-card say"><p class="cap">${s ? "Tell the story" : "Say"}</p><div class="opener${s ? " story" : ""}">${mark(t.opener)}</div>${t.body ? `<div class="then">${mark(t.body)}</div>` : ""}${strip(t)}${t.truth ? `<div class="truth">${esc(t.truth)}</div>` : ""}${!s && behind ? `<div class="behind"><span class="cap">If they say "tell me more"</span><div><b>${esc(behind.title)}</b>: ${esc(behind.db.Result || Core.plain(behind.say).split(/(?<=\.)\s/)[0])}</div></div>` : ""}${t.id === "close" ? `<ol class="qs">${POST.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}</div>`;
+  const g = CL.find(c => c.id === item.bit.cluster);
+  // One thing to read: the opening line. The rest waits behind More (M). The key phrases come back after Stop, marked said or missed.
+  return `<div class="ask"><div class="pill-row"><span class="muted">${glyph(item.bit)}${esc(item.bit.title)}${s ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(s.title)}` : ""}</span></div>
+    <div class="q">${esc(item.q || "")}</div>${altsHtml(item)}</div>
+    <div class="ds-card say"${g ? ` style="border-left:4px solid ${g.color}"` : ""}><div class="opener${s ? " story" : ""}">${mark(t.opener)}</div>${t.id === "close" ? `<ol class="qs">${POST.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}
+    <details class="more"><summary>More</summary><p class="meant"><span class="cap">They mean</span> ${esc(t.real)}</p>${t.body ? `<div class="then">${mark(t.body)}</div>` : ""}${t.truth ? `<div class="truth">${esc(t.truth)}</div>` : ""}${!s && behind ? `<div class="behind"><span class="cap">If they say "tell me more"</span><div><b>${esc(behind.title)}</b>: ${esc(behind.db.Result || Core.plain(behind.say).split(/(?<=\.)\s/)[0])}</div></div>` : ""}</details><div class="anchors"></div></div>`;
 }
 // Floating window (document picture-in-picture, Edge and Chrome): the light and the newest card over the video call.
 let pipWin = null;
@@ -623,13 +630,13 @@ async function floatLive() {
   pipWin = await documentPictureInPicture.requestWindow({ width: 380, height: 460 });
   for (const s of document.querySelectorAll("style, link[rel=stylesheet]")) { const c = s.cloneNode(true); if (s.href) c.href = s.href; pipWin.document.head.appendChild(c); }
   pipWin.document.documentElement.dataset.theme = document.documentElement.dataset.theme;
-  pipWin.document.body.innerHTML = `<div class="pip"><div class="pip-top"><div class="light idle" id="pip-light">Off</div><div class="heard" id="pip-heard"></div></div><div class="pip-card" id="pip-card"><div class="muted">The newest card shows here.</div></div></div>`;
-  const last = live.feed[live.feed.length - 1]; if (last && last.el) pipShow(last.el);
+  pipWin.document.body.innerHTML = `<div class="pip"><div class="light idle" id="pip-light">Off</div><div class="pip-card" id="pip-card"><div class="muted">The card shows here.</div></div></div>`;
+  const last = live.feed[live.at]; if (last && last.el) pipShow(last.el);
   pipWin.addEventListener("pagehide", () => { pipWin = null; const b = $("#l-float"); if (b) b.classList.remove("is-on"); });
   const b = $("#l-float"); if (b) b.classList.add("is-on");
 }
-function pipPaint(cls, txt, heard) { if (!pipWin) return; const l = pipWin.document.getElementById("pip-light"); if (l) { l.className = "light " + cls; l.textContent = txt; } const h = pipWin.document.getElementById("pip-heard"); if (h) h.textContent = heard ? "Heard: " + heard : ""; }
-function pipShow(cardEl) { if (!pipWin) return; const c = pipWin.document.getElementById("pip-card"); if (c) { c.innerHTML = cardEl.innerHTML; c.scrollTop = 0; } }
+function pipPaint(cls, txt) { if (!pipWin) return; const l = pipWin.document.getElementById("pip-light"); if (l) { l.className = "light " + cls; l.textContent = txt; } }
+function pipShow(cardEl) { if (!pipWin) return; const c = pipWin.document.getElementById("pip-card"); if (!c || c.innerHTML === cardEl.innerHTML) return; c.innerHTML = cardEl.innerHTML; c.scrollTop = 0; if (!REDUCED) c.animate([{ opacity: .35 }, { opacity: 1 }], 250); }
 // ---------- Hear the call: the interviewer's audio from the shared call tab, transcribed on this computer (src/hear-worker.js). ----------
 // Questions then come only from them, so your own answer can't start a card. The model downloads once; the audio never leaves this machine.
 // On calls: Auto (the default) reads the default audio output's name, Speakers or Headphones are set by hand in Settings.
@@ -698,7 +705,7 @@ function liveView() {
       <button type="button" class="ds-button" id="l-new" title="They asked a new question. Shortcut: N"><span class="mi">add_comment</span> New question</button>
       <button type="button" class="ds-button is-big is-primary" id="l-toggle"><span class="mi">mic</span> Start</button></div>
     <div id="l-score" class="session"></div>
-    <div id="earlier-wrap" hidden><h4 class="sec">Earlier on this call</h4><div class="feed" id="earlier"></div></div></div></div>`;
+    <div id="earlier-wrap" hidden><h4 class="sec">Cards on this call</h4><div class="crumbs" id="earlier"></div></div></div></div>`;
 }
 // Before the call: shown while Live is idle and the feed is empty. The kill question, the three numbers, rapport, the exit line.
 function beforeCall() {
@@ -744,8 +751,8 @@ const HOW = ["An answer is 30 to 45 seconds: an opener with a number, two or thr
   "Every question has a real question under it, and your answer goes to the real one. \"You've never run a team?\" means \"Can you run mine?\"",
   "Drill each answer out loud until it has three clean passes. Clean means a number in the opener, under the time limit, no inside-voice phrases, and ending on the exit line.",
   "Start on Easy, with what they mean and a hint showing. Then Medium, with what they mean only. Then Hard, with just the question, the way the real call feels.",
-  "On the call, Live shows the question as it's heard, what they mean, and your answer. The light turns amber at 40 seconds, red at 60, and shows STOP on an inside-voice phrase.",
-  "Live goes quiet while you answer. A new question gets its card after you pause. If a card is wrong, tap one of the two under the question. Press N when they ask something new.",
+  "On the call, Live shows one card at a time with your opening line. More, or M, opens the rest. The left and right arrows move between cards. The light turns amber at 40 seconds, red at 60, and shows STOP on an inside-voice phrase.",
+  "Live brings up a card when they ask you something, or describe a need you have an answer for. Each answer comes up once, and nothing comes up while they answer your questions. If a card is wrong, tap one of the two under the question. Press N when they ask something new.",
   "With headphones, turn on Hear the call and share the call's tab. Live then hears the interviewer directly, transcribed on this computer.",
   "Two lines work on any question: the exit line, and \"Do you want the two-sentence version or the story?\" If they cut in: \"Let me stop there.\"",
   "Every answer has a job story behind it. Go deeper drills the story. In Live, \"tell me more\" brings it up.",
@@ -754,7 +761,7 @@ const HOW = ["An answer is 30 to 45 seconds: an opener with a number, two or thr
   "Speech stays on this machine except for the browser's own transcription. Nothing is stored but your progress."];
 const showHow = () => openDlg("How this works", "Subtext", `<div class="how">${HOW.map(h => `<div class="row"><span class="mi">arrow_right</span><div class="body">${esc(h)}</div></div>`).join("")}</div>`, null);
 // ---------- Settings and keyboard help ----------
-const KEYS = [["1 to 5", "Live, Drill, Map, Stories, Job"], ["Space", "Drill: answer, end, or go again"], ["Enter", "Drill: next question"], ["P", "Drill: peek"], ["N", "Live: they asked a new question"], ["Esc", "Stop a mock, close a dialog"], ["?", "This list"]];
+const KEYS = [["1 to 5", "Live, Drill, Map, Stories, Job"], ["Space", "Drill: answer, end, or go again"], ["Enter", "Drill: next question"], ["P", "Drill: peek"], ["N", "Live: they asked a new question"], ["Left, Right", "Live: move between cards"], ["M", "Live: more on this card"], ["Esc", "Stop a mock, close a dialog"], ["?", "This list"]];
 const showKeys = () => openDlg("Keyboard", "Subtext", `<div class="keys">${KEYS.map(([k, w]) => `<div class="row" style="align-items:center"><kbd>${k}</kbd><div class="body">${w}</div></div>`).join("")}</div>`, null);
 function aiSettings() {
   const a = ai(), sel = `<select class="ds-select" id="s-prov">${Object.entries(PROVIDER).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select>`;
@@ -905,6 +912,7 @@ $("#view").onclick = e => {
   else if (id === "l-toggle") { if (live.on) live.stop(); else live.start(); }
   else if (id === "l-new") live.newQuestion(); else if (id === "l-hear" || e.target.closest("[data-hear]")) { hearCall.on ? hearCall.stop() : hearCall.start(); }
   else if (e.target.closest("[data-alt]")) live.swap(e.target.closest("[data-alt]"));
+  else if (e.target.closest("[data-card]")) live.go(+e.target.closest("[data-card]").dataset.card);
 };
 document.addEventListener("keydown", e => {
   if (document.querySelector("dialog[open]") || ["TEXTAREA", "INPUT", "SELECT"].includes(e.target.tagName) || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -915,6 +923,8 @@ document.addEventListener("keydown", e => {
     if ((e.key === "p" || e.key === "P") && !drill.mock && (drill.phase === "ask" || drill.phase === "graded")) peek();
   }
   if (tab === "Live" && (e.key === "n" || e.key === "N")) live.newQuestion();
+  if (tab === "Live" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) live.go(live.at + (e.key === "ArrowLeft" ? -1 : 1));
+  if (tab === "Live" && (e.key === "m" || e.key === "M")) { const d = document.querySelector("#now .feeditem:not([hidden]) details.more"); if (d) { d.open = !d.open; pipShow(d.closest(".feeditem")); } }
   if (/^[1-5]$/.test(e.key)) { tab = TABS[+e.key - 1].id; render(); }
   if (e.key === "?") showKeys();
 });
