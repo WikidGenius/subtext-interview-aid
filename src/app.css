@@ -355,3 +355,4 @@ button.drop b{display:block}
 details.adv{border-top:1px solid var(--border-subtle, var(--border-strong));padding-top:var(--space-3)}
 details.adv summary{cursor:pointer;font-weight:var(--type-weight-semibold);color:var(--accent-text)}
 details.adv[open] summary{margin-bottom:var(--space-3)}
+svg.wm,svg.dec,.wordmark{overflow:visible}  /* the drawings touch their frames; at 125% or 150% display scaling the edges were shaved off */
