@@ -18,7 +18,7 @@ const strip = b => { const a = anchors(b); return a.length ? `<div class="anchor
 const store = { get: k => { try { return JSON.parse(localStorage.getItem("rh." + k)); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem("rh." + k, JSON.stringify(v)); } catch (e) {} } };
 const POST = DATA.postings.find(p => p.id === store.get("posting")) || DATA.postings[0];
 const BITS = POST.bits, CL = DATA.clusters, BANNED = Core.compileBanned(DATA.banned), GRADE = { banned: BANNED, exitKey: DATA.exitKey };
-const drillable = BITS.filter(b => b.drill !== false);
+const drillable = BITS.filter(b => b.drill !== false && !b.starter);  // b.starter: still the sample person's words, so it stays out of Drill and Live until it's rewritten
 const bitById = Object.fromEntries(BITS.map(b => [b.id, b]));
 const STORY = DATA.stories, FOLLOW = DATA.followup;
 const storyOf = sid => ({ id: "story:" + sid, sid, title: STORY[sid].title, opener: STORY[sid].say, body: "", exit: DATA.exit, max: S.storyMax, proof: [], asks: ["Tell me more about that."], real: "The story behind it, in a minute." });
@@ -251,6 +251,7 @@ function editBit(id, fresh) {
     commit(p => {
       if (!bid) return "The answer needs an id.";
       const P = rawPosting(p), base = p.content.bits.find(x => x.id === bid), extra = (P.extra = P.extra || []).find(x => x.id === bid);
+      if (base && f.opener !== base.opener) delete base.starter;
       if (fresh) { if (base || extra) return `An answer called ${bid} already exists.`; P.extra.push(Object.assign({ id: bid, cluster: $("#e-cluster").value }, f)); return; }
       if (extra) { Object.assign(extra, f); return; }
       P.overrides = P.overrides || {};
@@ -517,7 +518,7 @@ function mapView() {
   const cards = CL.map(c => {
     let rows;
     if (c.id === "rapport") rows = POST.rapport.map((r, i) => `<button type="button" class="item" data-rap="${i}"><span class="mi">person</span><span class="t">${esc(r.who)}<small>${esc(r.fact)}</small></span></button>`);
-    else rows = BITS.filter(b => b.cluster === c.id).map(b => `<button type="button" class="item" data-bit="${b.id}">${b.drill === false ? `<span class="mi">format_quote</span>` : `<i class="dot s${status(b.id)}"></i>`}<span class="t">${esc(b.title)}<small>${esc(b.drill === false ? b.opener : b.real)}</small></span></button>`);
+    else rows = BITS.filter(b => b.cluster === c.id).map(b => `<button type="button" class="item" data-bit="${b.id}">${b.drill === false ? `<span class="mi">format_quote</span>` : `<i class="dot s${status(b.id)}"></i>`}<span class="t">${esc(b.title)}<small>${b.starter ? "Still the sample's. Edit it to make it yours." : esc(b.drill === false ? b.opener : b.real)}</small></span></button>`);
     if (c.id === "ask") rows.push(...POST.questions.map(q => `<button type="button" class="item" data-bit="close"><span class="mi">help</span><span class="t"><small style="white-space:normal">${esc(q)}</small></span></button>`));
     const mine = drillable.filter(b => b.cluster === c.id), n = mine.filter(b => status(b.id) === 2).length;
     return `<section class="ds-card cluster"><header>${badge(c)}<h3>${esc(c.name)}</h3>${mine.length ? `<span class="n">${n} of ${mine.length} ready</span>` : ""}</header>${rows.join("")}</section>`;
@@ -573,6 +574,7 @@ const live = {
     // A follow-up on the current card: add the story behind it (next proof ID each time), instead of a new bit.
     if (this.cue && Core.isFollowup(f, FOLLOW)) { const ids = this.cue.proof.filter(x => STORY[x]); if (ids.length) { const n = this.feed.filter(x => x.story && x.bit.id === this.cue.id).length; const sid = ids[n % ids.length]; const last = this.feed[this.feed.length - 1]; if (!(last && last.story === sid)) this.add({ bit: this.cue, story: sid }); return; } }
     const c = this.tr.their(f); if (!c) return;
+    if (!c.bit) { this.cue = storyOf(c.story); return this.add({ bit: this.cue, story: c.story, lead: true }); }  // no answer fits, a story does
     // Asked again: if its card is still on screen, leave it. If another card has taken its place, bring it back.
     if (c.again) { this.cue = c.bit; const on = this.feed[this.feed.length - 1]; if (on && !on.story && on.bit.id === c.bit.id) return; }
     // They named something the answer doesn't open with: the card leads with the story about it.
@@ -653,7 +655,7 @@ const cardHtml = item => `<div class="ask"><div class="q">${esc(item.q || "")}</
 function sayHtml(item, bare) {
   // A lead card: the story's first sentence is the line to read, the rest of the story waits behind More.
   if (item.lead) { const st = STORY[item.story], [first, ...rest] = st.say.split(/(?<=[.?!])\s+/);
-    return `<div class="ds-card say">${bare ? "" : kind(item.bit, st)}<div class="opener">${mark(first)}</div><details class="more"><summary>More</summary><p class="meant"><span class="cap">They mean</span> ${esc(item.bit.real)}</p>${rest.length ? `<div class="then">${mark(rest.join(" "))}</div>` : ""}</details></div>`; }
+    return `<div class="ds-card say">${bare ? "" : kind(item.bit, item.bit.sid ? null : st)}<div class="opener">${mark(first)}</div><details class="more"><summary>More</summary><p class="meant"><span class="cap">They mean</span> ${esc(item.bit.real)}</p>${rest.length ? `<div class="then">${mark(rest.join(" "))}</div>` : ""}</details></div>`; }
   const t = item.story ? storyOf(item.story) : item.bit, s = item.story && STORY[item.story], behind = STORY[(t.proof || []).find(x => STORY[x])];
   // One thing to read: the opening line. The rest waits behind More (M). The key phrases come back after Stop, marked said or missed.
   return `<div class="ds-card say">${bare ? "" : kind(item.bit, s)}<div class="opener${s ? " story" : ""}">${mark(t.opener)}</div>${t.id === "close" ? `<ol class="qs">${POST.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}
@@ -761,7 +763,7 @@ const peopleHtml = () => { const by = {}; for (const r of people()) (by[r.who] =
   return Object.entries(by).map(([who, rows]) => `<div class="who"><b>${esc(who)}</b>${rows.map(r => `<div>${esc(r.fact)}${r.use ? ` <span class="muted">${esc(r.use)}</span>` : ""}</div>`).join("")}</div>`).join(""); };
 const whoPrompt = profile => `A job candidate is about to be interviewed by this person. From the person's LinkedIn profile, pick up to three true things worth knowing before the call.
 Return ONLY JSON: {"who": "their name, no titles", "title": "their job title and company", "points": [{"fact": "one thing from the profile, under 15 words", "use": "how the candidate could bring it up, or what it says about what this person will care about. One plain sentence."}]}
-Rules: use only what the profile says. Never guess what the person is like. Claim something in common only when the candidate's stories show it. No flattery. ${STYLE}
+Rules: use only what the profile says. Never guess what the person is like. Claim something in common only when the candidate's stories show it. No flattery. Write "use" to the candidate, as "you". ${STYLE}
 THE CALL: ${(ROUNDS[POST.round] || ["Interview"])[0]} for ${POST.role} at ${POST.company}
 THE CANDIDATE'S STORIES:
 ${Object.values(STORY).map(x => `${x.title}. ${x.say || ""}`).join("\n").slice(0, 6000)}
@@ -1218,7 +1220,9 @@ function obJob() {
     // 3. The base answers, from the person's own stories. A draft is kept only if it passes the rules, and a failure here leaves the starter answers and their banner.
     if (draft) { const bits = pack.content.bits.filter(Core.draftable), prompt = basePrompt(bits, ob.stories);
       if (await aiOK("base", prompt)) { btn.disabled = true; edMsg("Now your answers, one more minute", "muted");
-        try { const n = Core.applyDrafts(pack, await aiJSON(prompt)); if (n === bits.length && !Core.merge(pack).error) delete pack.starter; } catch (x) {} btn.disabled = false; } }
+        try { const was = Object.fromEntries(bits.map(b => [b.id, b.opener])), n = Core.applyDrafts(pack, await aiJSON(prompt));
+          if (n) for (const b of bits) if (b.opener === was[b.id]) b.starter = true;  // no story backed it: it's still the sample's, so keep it off the cards
+          if (n === bits.length && !Core.merge(pack).error) delete pack.starter; } catch (x) {} btn.disabled = false; } }
     usePack(pack, { kind: "new" }, { "rh.posting": JSON.stringify(pid) });
   };
 }
@@ -1232,7 +1236,7 @@ function welcome() {
 // First run with no pack of your own: set it up (stories, then the job). With a pack but never opened: the three-line welcome.
 if (!store.get("seen")) localStorage.getItem("rh.pack") ? welcome() : onboarding();
 const loaded = store.get("loaded"); if (loaded) { localStorage.removeItem("rh.loaded"); toast(loaded); }
-if (PACK.starter && !store.get("starterok")) { $("#note").innerHTML = `<div class="page"><div class="ds-card banner"><div class="row"><span class="mi">edit_note</span><div class="body">Your answers start from the sample's, written for a made-up person. Make each one yours: open it on the Map, then Edit.${ai() ? " Or let AI draft them from your stories, for you to check." : ""}</div>${aiBtn("base-draft", "Draft them", "these questions and your stories").replace("ds-button", "ds-button is-small")}<button type="button" class="ds-button is-icon is-small" id="base-x" aria-label="Dismiss"><span class="mi">close</span></button></div></div></div>`; $("#base-x").onclick = () => { store.set("starterok", 1); $("#note").innerHTML = ""; }; if ($("#base-draft")) $("#base-draft").onclick = draftBase; }
+if (PACK.starter && !store.get("starterok")) { $("#note").innerHTML = `<div class="page"><div class="ds-card banner"><div class="row"><span class="mi">edit_note</span><div class="body">${BITS.some(b => b.starter) ? `${BITS.filter(b => b.starter).length} answers are still the sample's, written for a made-up person. They stay out of Drill and Live until you rewrite them: open each on the Map, then Edit.` : "Your answers start from the sample's, written for a made-up person. Make each one yours: open it on the Map, then Edit."}${ai() ? " Or let AI draft them from your stories, for you to check." : ""}</div>${aiBtn("base-draft", "Draft them", "these questions and your stories").replace("ds-button", "ds-button is-small")}<button type="button" class="ds-button is-icon is-small" id="base-x" aria-label="Dismiss"><span class="mi">close</span></button></div></div></div>`; $("#base-x").onclick = () => { store.set("starterok", 1); $("#note").innerHTML = ""; }; if ($("#base-draft")) $("#base-draft").onclick = draftBase; }
 // Draft the base answers from the person's own stories. Each draft is kept only if it passes the rules (Core.applyDrafts). The sample's wording isn't sent.
 function basePrompt(bits, stories = PACK.stories) {
   return `Write a job candidate's interview answers from their own stories. Return ONLY a JSON object keyed by answer id (no prose, no markdown):

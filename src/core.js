@@ -86,13 +86,15 @@ const Core = (() => {
   // or is capitalised inside a sentence and never written in lowercase anywhere in the stories (so "Plan" in "Value Creation Plan" isn't one). A name in more than a third of the stories (an employer) says nothing about which story, so it's left out.
   // ponytail: one-word names only, so "Power BI" and "Quote Builder" aren't in it. Add phrases if a call misses on one.
   const NOTNAME = new Set("jan feb mar apr may jun jul aug sep sept oct nov dec january february march april june july august september october november december vp svp ceo cfo cro hq us usa uk fy q1 q2 q3 q4 finance sales americas lesson ai crm erp api sql kpi roi arr nrr grr saas b2b smb icp okr".split(" "));
-  function library(stories) {
+  // weak (optional Set) collects the names that are only Title Case words ("Homes" in a company name, "Builder" in a product). They can be everyday words out loud.
+  function library(stories, weak) {
     const lib = {}, ids = Object.keys(stories || {}), textOf = st => [st.title, st.say, ...Object.values(st.db || {})].filter(Boolean).join(". ").replace(/\*/g, "");
     const lower = new Set(ids.flatMap(id => textOf(stories[id]).match(/\b[a-z][a-z0-9]*\b/g) || []).map(stem));
     for (const id of ids) { const st = stories[id], text = textOf(st);
       for (const m of text.matchAll(/[A-Za-z][A-Za-z0-9]*/g)) { const w = m[0], mid = m.index > 1 && !/[.?!:\n•*-]\s*$/.test(text.slice(0, m.index));
         const k = stem(w.toLowerCase());
         if (!(/[a-z][A-Z]/.test(w) || /^[A-Z][A-Z0-9]+$/.test(w) || mid && /^[A-Z][a-z]/.test(w) && !lower.has(k))) continue;
+        if (weak && !/[a-z][A-Z]|^[A-Z][A-Z0-9]+$/.test(w)) weak.add(k); else if (weak) weak.strong = (weak.strong || new Set()).add(k);
         if (k.length < 3 || STOP.has(k) || NOTNAME.has(k) || /^fy\d|^\d/.test(k)) continue;
         const e = (lib[k] = lib[k] || {}); e[id] = (e[id] || 0) + (st.title && new RegExp("\\b" + w + "\\b").test(st.title) ? 5 : 1); } }
     // An employer ("At Acme I built") is in too many stories to point at one. Stories open that way, so a name after "At" in three or more is one.
@@ -101,20 +103,25 @@ const Core = (() => {
     return lib;
   }
   // The names a posting uses, checked against the stories: the ones a story backs up, and the ones no story mentions.
-  // ponytail: the same name rule as the library, so a Title Case heading can show up as a gap. It's a list to read, not a score.
+  // A gap is only called for a tool on this list: a real posting's capitalised words are mostly headings and bullet verbs, not tools.
+  // ponytail: a fixed list, so a tool that isn't on it is never shown as a gap. Add names as postings turn them up.
+  const KNOWN = new Set(("salesforce hubspot dynamics netsuite sap oracle workday zoho pipedrive marketo pardot eloqua outreach salesloft gong chorus clari aviso kluster gainsight totango churnzero catalyst " +
+    "zendesk intercom freshdesk servicenow jira asana confluence notion slack airtable smartsheet zuora chargebee stripe recurly quickbooks xero anaplan adaptive pigment " +
+    "tableau looker sigma powerbi qlik domo metabase redash amplitude mixpanel heap pendo segment snowflake bigquery redshift databricks dbt fivetran airflow excel sql python " +
+    "clay zoominfo apollo 6sense demandbase leandata cpq docusign pandadoc highspot seismic gusto greenhouse lever bamboohr figma github aws azure gcp kubernetes docker terraform meddic meddpicc bant").split(" ").map(stem));
   function fit(text, stories, skip = "") {
-    const lib = library(stories), no = new Set(toks(skip)), have = [], gap = [];
-    for (const k of Object.keys(library({ p: { say: text || "" } }))) { if (no.has(k)) continue;
-      const name = (text.match(new RegExp("\\b" + k + "s?\\b", "i")) || [k])[0], e = lib[k];
-      e ? have.push({ name, ids: Object.keys(e).sort((x, y) => e[y] - e[x]) }) : gap.push(name); }
+    const lib = library(stories), no = new Set(toks(skip)), have = [], gap = [], seen = new Set();
+    for (const m of (text || "").matchAll(/[A-Za-z][A-Za-z0-9]*/g)) { const k = stem(m[0].toLowerCase()), e = lib[k]; if (seen.has(k) || no.has(k) || !(e || KNOWN.has(k) && /^[A-Z]/.test(m[0]))) continue; seen.add(k);
+      e ? have.push({ name: m[0], ids: Object.keys(e).sort((x, y) => e[y] - e[x]) }) : gap.push(m[0]); }
     return { have, gap };
   }
   function tracker(bits, { company = "", stories = null } = {}) {
-    const lib = library(stories);
+    const weak = new Set(), lib = library(stories, weak); for (const k of [...(weak.strong || []), ...KNOWN]) weak.delete(k);  // a known tool is never an everyday word
     // A question that names something the answer's opening line doesn't: the story that's most about it, from the answer's own stories first.
     const named = (tk, b) => { const has = new Set(toks(plain(b.opener || "")));
       for (const k of [...tk, ...tk.map((w, i) => w + (tk[i + 1] || ""))]) { const e = lib[k]; if (!e || has.has(k)) continue;
-        const own = (b.proof || []).filter(id => e[id]), pool = own.length ? own : Object.keys(e); return pool.sort((x, y) => e[y] - e[x])[0]; }
+        const own = (b.proof || []).filter(id => e[id]), pool = own.length ? own : Object.keys(e);
+        if (!own.length && weak.has(k)) continue; /* an everyday-looking word only leads to a story this answer already rests on */ return pool.sort((x, y) => e[y] - e[x])[0]; }
       return null; };
     const key = k => " " + toks(k).join(" ") + " ";
     const B = bits.map(b => ({ b, bag: new Set(toks([...(b.asks || []), ...(b.keys || []), b.title || ""].join(" ")).filter(x => x.length > 2 && !STOP.has(x) && !VAGUE.has(x))),
@@ -144,7 +151,10 @@ const Core = (() => {
           // A cue with nothing after it is a question still on its way ("can you"): wait for the rest.
           const c = clean(s), cues = [...c.matchAll(new RegExp(ASKS.source, "g"))].filter(m => toks(c.slice(m.index + m[0].length)).length > 0);
           if (cues.length) {  // the question itself first, from its cue on; if it names no topic ("does that fit?"), what led up to it
-            const hit = cues.map(m => best(toks(c.slice(m.index)), 2, true)).find(Boolean) || best(st.ctx, 2.5, true); if (!hit) continue;
+            const direct = cues.map(m => best(toks(c.slice(m.index)), 2, true)).find(Boolean), hit = direct || best(st.ctx, 2.5, true);
+            // No answer fits the question itself, but it names something a story is about: show that story on its own.
+            if (!direct) { const sid = named(toks(c), {}); if (sid && !st.led.has(sid) && !(hit && (hit.b.proof || []).includes(sid))) { st.led.add(sid); st.last = at; out = { bit: null, kind: "question", story: sid }; continue; } }
+            if (!hit) continue;
             st.asking = hit.b.id === "close";
             const sid = named(toks(c), hit.b);
             if (sid && !st.led.has(sid)) { st.led.add(sid); st.shown.add(hit.b.id); st.last = at; out = { bit: hit.b, kind: "question", story: sid }; }
@@ -339,7 +349,7 @@ const Core = (() => {
       const old = Object.assign({}, b);
       Object.assign(b, { opener: str(d.opener), body: str(d.body), proof: (Array.isArray(d.proof) ? d.proof : []).filter(id => (pack.stories || {})[id]) });
       if (str(d.truth)) b.truth = str(d.truth); else delete b.truth;
-      if (merge(pack).error) { for (const k of Object.keys(b)) delete b[k]; Object.assign(b, old); } else n++;
+      if (merge(pack).error) { for (const k of Object.keys(b)) delete b[k]; Object.assign(b, old); } else { n++; delete b.starter; }
     }
     return n;
   }
