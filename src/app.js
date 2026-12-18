@@ -819,7 +819,7 @@ function showSettings(msg, tone = "success") {
       ${sec("Grading")}<label class="ds-check"><input type="checkbox" id="s-strict" ${S.strict ? "checked" : ""}> Key phrases need the exact words <span class="muted">(off: most of them)</span></label>
       ${sec("AI model")}${field("s-model", "Model", ai() && ai().model || "", "input", `optional, blank uses ${ai() ? AI_MODEL[ai().provider] : "each provider's default"}`)}
       ${sec("Look")}<div class="ds-segmented">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button type="button" data-theme="${v}" aria-pressed="${(store.get("theme") || "auto") === v}">${l}</button>`).join("")}</div>
-      <div class="actions"><button type="button" class="ds-button is-small" id="s-keys">Keyboard</button><button type="button" class="ds-button is-small" id="s-reset">Defaults</button><span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-wipe" style="color:var(--status-critical-text)">Reset all</button></div></div></details>
+      <div class="actions"><button type="button" class="ds-button is-small" id="s-keys">Keyboard</button><button type="button" class="ds-button is-small" id="s-reset">Defaults</button><span class="spacer"></span><button type="button" class="ds-button is-small is-minimal" id="s-wipe" style="color:var(--status-critical-text)">Factory reset</button></div></div></details>
     </div>`, null, `<span class="spacer"></span><button type="button" class="ds-button is-small" id="bit-cancel">Cancel</button><button type="button" class="ds-button is-small is-primary" id="s-save"><span class="mi">check</span> Save</button>`, true);
   if (msg) toast(msg, tone);
   dlg.querySelector("details.adv").ontoggle = e => { advOpen = e.target.open; };
@@ -827,7 +827,12 @@ function showSettings(msg, tone = "success") {
   wireOpen(m => toast(m, "critical"));
   if ($("#s-setup")) $("#s-setup").onclick = () => onboarding();
   if ($("#s-sample")) $("#s-sample").onclick = async () => { if (!await ask("Go back to the sample pack?", "Your own answers, stories and jobs are deleted from this browser. Save to file first to keep them.", "Delete my pack", true)) return; for (const k of ["rh.pack", "rh.source"]) localStorage.removeItem(k); store.set("posting", null); location.reload(); };
-  $("#s-wipe").onclick = async () => { if (!await ask("Reset everything?", "Progress, settings and your own pack are deleted from this browser. Save to file first to keep them.", "Reset all", true)) return; for (const k of Object.keys(localStorage)) if (k.startsWith("rh.")) localStorage.removeItem(k); location.reload(); };
+  // Factory reset: everything this site keeps in this browser, so it opens as it did the first time. Your Google Sheet and files elsewhere aren't touched.
+  $("#s-wipe").onclick = async () => { if (!await ask("Factory reset?", "Your pack, progress, settings, AI connection, saved Sheet address, job posting files and the downloaded speech model are deleted from this browser. Subtext opens as it did the first time. Save to file first to keep your pack. Your Google Sheet isn't touched.", "Factory reset", true)) return;
+    for (const k of Object.keys(localStorage)) if (k.startsWith("rh.")) localStorage.removeItem(k); sessionStorage.clear();
+    try { indexedDB.deleteDatabase("subtext"); } catch (e) {}
+    try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+    location.reload(); };
   if ($("#s-key")) $("#s-key").type = "password";
   if ($("#s-or")) $("#s-or").onclick = () => openRouterSignIn();
   if ($("#s-ai-off")) $("#s-ai-off").onclick = () => { localStorage.removeItem("rh.ai"); showSettings("Disconnected"); };

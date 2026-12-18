@@ -43,7 +43,7 @@ Then it lands on Drill with that job. Your pack starts with the sample's base an
 
 ## Settings
 
-Settings shows the everyday choices up top: Your stuff, Interviewer voice, On calls, and AI help. Time limits, Live colors, strict key phrases, the AI model, theme, keyboard shortcuts, defaults and Reset all sit under **Advanced**. Every choice has a default, so you never have to set anything. **On calls** starts on Auto: once the mic is on, it reads your default audio output's name and treats headsets, AirPods, buds and Bluetooth as headphones, anything else as speakers. With headphones, Live suggests Hear the call.
+Settings shows the everyday choices up top: Your stuff, Interviewer voice, On calls, and AI help. Time limits, Live colors, strict key phrases, the AI model, theme, keyboard shortcuts, defaults and Factory reset sit under **Advanced**. Every choice has a default, so you never have to set anything. **On calls** starts on Auto: once the mic is on, it reads your default audio output's name and treats headsets, AirPods, buds and Bluetooth as headphones, anything else as speakers. With headphones, Live suggests Hear the call.
 
 Every save is checked against the content rules (`Core.merge` in `src/core.js`). Each opener needs a number. Every number a story says has to be in its record. Each interview needs three questions for the interviewer. A save that breaks a rule is refused, with the reason.
 
