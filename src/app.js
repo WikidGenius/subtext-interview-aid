@@ -798,7 +798,7 @@ function showSettings(msg, tone = "success") {
 }
 
 // ---------- Google Sheet: the only code that talks to Google, and only when Load is clicked. Read only; the token lives in memory. ----------
-const GOOGLE_CLIENT_ID = "";  // OAuth web client ID for this site's address; see the README, Load from a Google Sheet
+const GOOGLE_CLIENT_ID = "495327765299-pcoukne6nkhcn6co8hnk98fik3nofjga.apps.googleusercontent.com";  // OAuth web client ID for this site's address; see the README, Load from a Google Sheet
 let gToken = null;
 async function googleToken() {
   if (!GOOGLE_CLIENT_ID) throw new Error("This copy of Subtext has no Google client ID yet. See the README, Load from a Google Sheet.");

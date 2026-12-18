@@ -36,6 +36,6 @@ Vercel, linked to this GitHub repo. Every push to `main` deploys production at h
 
 ## Open
 
-- **Google client ID.** `GOOGLE_CLIENT_ID` in `src/app.js` stays empty until the owner creates the OAuth client (README, Load from a Google Sheet). Until then Load says so.
+- **Google client ID** is set for the live site and localhost:8765. Another address needs its own origin added in the Google Cloud client, or its own client ID.
 - **Hear the call** has only been tested on recorded audio, not on a real call. Tab audio capture and Picture-in-Picture need a real check.
 - **Sheet write-back** (saving app edits to the Sheet) isn't built. Today, edits made in the app are replaced on the next Load.
