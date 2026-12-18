@@ -10,7 +10,10 @@ const TABS = [
 const $ = s => document.querySelector(s);
 const { esc, mark, anchors, words, NUM, hitAnchor } = Core;
 // The anchor strip: *phrases* and numbers from the bit, in order.
-const glyph = b => { const g = CL.find(c => c.id === b.cluster); return g ? `<span class="mi glyph" style="color:${g.color}">${g.icon}</span> ` : ""; };
+const groupOf = b => CL.find(c => c.id === b.cluster);
+const badge = g => g ? `<span class="mi badge" style="color:${g.color}">${g.icon}</span>` : "";
+const glyph = b => { const g = groupOf(b); return g ? `<span class="mi glyph" style="color:${g.color}">${g.icon}</span> ` : ""; };
+const kind = (b, story) => { const g = groupOf(b); return `<div class="kind">${badge(g)}${g ? `<b>${esc(g.name)}</b>` : ""}<span class="muted">${esc(b.title)}${story ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(story.title)}` : ""}</span></div>`; };
 const strip = b => { const a = anchors(b); return a.length ? `<div class="anchors">${a.map(x => `<span class="ds-pill">${mark(x)}</span>`).join("")}</div>` : ""; };
 const store = { get: k => { try { return JSON.parse(localStorage.getItem("rh." + k)); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem("rh." + k, JSON.stringify(v)); } catch (e) {} } };
 const POST = DATA.postings.find(p => p.id === store.get("posting")) || DATA.postings[0];
@@ -456,11 +459,11 @@ const drill = {
       stage = `<div class="verdict"><div class="display">${r.pass ? "Clean." : "Again."}</div>${s && !s.sid ? "" : `<span class="ds-pill ${r.pass ? "is-ready" : "is-going"}">${nClean} of 3 clean</span>`}${anchorsHit.length ? `<span class="ds-pill is-plain">${anchorsHit.filter(x => x.ok).length} of ${anchorsHit.length} key phrases</span>` : ""}</div>
         <div class="checks">${r.checks.map(c => `<div class="row ${c.ok ? "ok" : "bad"}"><span class="mi">${c.ok ? "check_circle" : "cancel"}</span><div class="body">${c.label}${c.detail ? ` <span class="muted">${esc(c.detail)}</span>` : ""}</div></div>`).join("")}</div>
         <div class="two"><div><p class="cap">You said</p><div class="said">${esc(this.text())}</div></div>
-        <div><p class="cap">${s ? (s.sid ? "The story" : "The question") : "Your answer"}</p><div class="anchors">${anchorsHit.map(x => `<span class="ds-pill ${x.ok ? "hit" : "miss"}">${mark(x.a)}</span>`).join("")}</div><div>${s && s.id === "followup" ? esc(s.asks[0]) : `${mark(t.opener)} ${mark(t.body)}`}${t.truth ? ` <span class="truth">${esc(t.truth)}</span>` : ""}${t.exit !== "" ? " " + esc(DATA.exit) : ""}</div></div></div>
+        <div><p class="cap">${s ? (s.sid ? "The story" : "The question") : "Your answer"}</p>${s && s.id === "followup" ? `<div>${esc(s.asks[0])}</div>` : `<div class="say"><div class="opener">${mark(t.opener)}</div>${t.body ? `<div class="then">${mark(t.body)}</div>` : ""}${t.truth ? `<div class="truth">${esc(t.truth)}</div>` : ""}${t.exit !== "" ? `<div class="then">${esc(DATA.exit)}</div>` : ""}</div>`}<div class="anchors">${anchorsHit.map(x => `<span class="ds-pill ${x.ok ? "hit" : "miss"}">${mark(x.a)}</span>`).join("")}</div></div></div>
         ${m ? `<p class="muted" style="margin-top:var(--space-4)">Mock ${m.results.length} of ${m.n}. Next question in a moment. <button type="button" class="ds-button is-minimal is-small" id="d-endmock">Stop the mock</button></p>` :
         `${aiBlock(this.coach, o => `<p class="cap">Coach</p><p>${esc(o.note || "")}</p>${o.followup ? `<p class="cap">They might ask next</p><div class="followq">${esc(o.followup)}</div><div class="actions"><button type="button" class="ds-button is-primary" id="d-follow"><span class="mi">mic</span> Answer it</button></div>` : ""}`)}
         <div class="actions" style="margin-top:var(--space-5)"><button type="button" class="ds-button is-primary" id="d-again"><span class="mi">replay</span> Again</button>${this.coach ? "" : aiBtn("d-coach", "Coach me", "the question, your prepared answer and what you said")}<button type="button" class="ds-button" id="d-peek"><span class="mi">visibility</span> Peek</button>${hasStories ? `<button type="button" class="ds-button" id="d-deeper"><span class="mi">subdirectory_arrow_right</span> ${s ? "Next story" : "Go deeper"}</button>` : ""}<span class="spacer"></span><button type="button" class="ds-button" id="d-next">Next</button></div>`}`; }
-    return `<div class="ask"><div class="pill-row"><span class="muted">${lv === "hard" && !graded ? "" : glyph(b) + esc(b.title)}${s ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(s.title)}` : ""}</span>${m ? `<span class="ds-pill is-info" style="margin-left:auto">Mock ${Math.min(m.results.length + 1, m.n)} of ${m.n}</span>` : ""}</div>
+    return `<div class="ask"><div class="pill-row">${lv === "hard" && !graded ? "" : kind(b, s)}${m ? `<span class="ds-pill is-info" style="margin-left:auto">Mock ${Math.min(m.results.length + 1, m.n)} of ${m.n}</span>` : ""}</div>
         ${q}${revealed && (graded || lv !== "hard") ? decode(t.real, graded ? (r.empty ? "what" : r.pass ? "meh" : "unimpressed") : "live", held) : ""}${revealed && !graded && lv === "easy" && !this.mock ? hint(t) : ""}</div>
       <div class="ds-card">${stage}</div>${dots(b.id)}`;
   },
@@ -476,7 +479,7 @@ function hint(t) {
   return `<div class="hintline"><span class="mi">lightbulb</span><span>${a.map(esc).join('<span class="sep"> · </span>')}${sid ? `${a.length ? '<span class="sep"> · </span>' : ""}<span class="muted">from ${esc(STORY[sid].title)}</span>` : ""}</span></div>`;
 }
 function drillView() { if (!drill.bit) drill.next(); return `<div class="page">${pageHead("Drill", levelPicker())}${noMic()}<div class="stack" id="drill">${drill.html()}</div></div>`; }
-function peek() { const s = drill.story; openDlg(s ? s.title : drill.bit.title, "Peek, then say it without looking.", s ? `${strip(s)}<div class="script">${mark(s.opener)}</div>${lbl("Exit", esc(DATA.exit), "script")}` : bitBody(drill.bit), null); }
+function peek() { const s = drill.story; openDlg(s ? s.title : drill.bit.title, "Peek, then say it without looking.", s ? `${strip(s)}<div class="script">${mark(s.opener)}</div>${lbl("Exit", esc(DATA.exit), "script")}` : `<p class="muted small">This is the card Live shows on the call.</p><div class="feeditem">${cardHtml({ bit: drill.bit, q: drill.bit.asks[0] })}</div>`, null); }
 
 // ---------- Map: every bit by cluster, status at a glance, click to read. ----------
 function mapView() {
@@ -486,7 +489,7 @@ function mapView() {
     else rows = BITS.filter(b => b.cluster === c.id).map(b => `<button type="button" class="item" data-bit="${b.id}">${b.drill === false ? `<span class="mi">format_quote</span>` : `<i class="dot s${status(b.id)}"></i>`}<span class="t">${esc(b.title)}<small>${esc(b.drill === false ? b.opener : b.real)}</small></span></button>`);
     if (c.id === "ask") rows.push(...POST.questions.map(q => `<button type="button" class="item" data-bit="close"><span class="mi">help</span><span class="t"><small style="white-space:normal">${esc(q)}</small></span></button>`));
     const mine = drillable.filter(b => b.cluster === c.id), n = mine.filter(b => status(b.id) === 2).length;
-    return `<section class="ds-card cluster"><header><span class="mi" style="color:${c.color}">${c.icon}</span><h3>${esc(c.name)}</h3>${mine.length ? `<span class="n">${n} of ${mine.length} ready</span>` : ""}</header>${rows.join("")}</section>`;
+    return `<section class="ds-card cluster"><header>${badge(c)}<h3>${esc(c.name)}</h3>${mine.length ? `<span class="n">${n} of ${mine.length} ready</span>` : ""}</header>${rows.join("")}</section>`;
   });
   const legend = `<div class="legend"><span><i class="dot"></i> not started</span><span><i class="dot s1"></i> in progress</span><span><i class="dot s2"></i> ready</span></div>`;
   // Fixed columns (cluster.col in content.json): every cluster lives in the same column every time, stacked tight. Same place beats packed.
@@ -539,7 +542,8 @@ const live = {
     // A follow-up on the current card: add the story behind it (next proof ID each time), instead of a new bit.
     if (this.cue && Core.isFollowup(f, FOLLOW)) { const ids = this.cue.proof.filter(x => STORY[x]); if (ids.length) { const n = this.feed.filter(x => x.story && x.bit.id === this.cue.id).length; const sid = ids[n % ids.length]; const last = this.feed[this.feed.length - 1]; if (!(last && last.story === sid)) this.add({ bit: this.cue, story: sid }); return; } }
     const c = this.tr.their(f); if (!c) return;
-    if (c.again) { this.cue = c.bit; return; }  // asked again: its card is already on the page, and "tell me more" now follows it
+    // Asked again: if its card is still on screen, leave it. If another card has taken its place, bring it back.
+    if (c.again) { this.cue = c.bit; const on = this.feed[this.feed.length - 1]; if (on && !on.story && on.bit.id === c.bit.id) return; }
     return this.add({ bit: c.bit });
   },
   add(o) { const item = Object.assign({ at: Date.now(), open: true, q: "", alts: [] }, o); if (!o.story) { this.cue = o.bit; this.tr.state.shown.add(o.bit.id); } this.feed.push(item); return item; },
@@ -606,21 +610,18 @@ const live = {
     this.feed.forEach((item, i) => {
       const said = Core.saidAfter(this.feed, i, this.turns);
       const tgt = item.story ? storyOf(item.story) : item.bit, as = Core.coverage(tgt, said, S.strict);
-      if (!item.el || !as.length) return;
-      item.el.querySelector(".anchors").innerHTML = as.map(x => `<span class="ds-pill ${x.ok ? "hit" : "miss"}">${mark(x.a)}</span>`).join("");
-      item.el.querySelector(".say").insertAdjacentHTML("beforeend", `<div class="cover ${as.every(x => x.ok) ? "ok" : ""}">${said ? `${as.filter(x => x.ok).length} of ${as.length} key phrases said` : "No answer heard after this one"}</div>`);
+      if (!item.el || !as.length) return; const miss = as.filter(x => !x.ok).map(x => Core.plain(x.a));
+      item.el.querySelector(".say").insertAdjacentHTML("beforeend", `<div class="cover">${said ? `Said ${as.length - miss.length} of ${as.length} key phrases.${miss.length ? " Missed: " + esc(miss.join(", ")) + "." : ""}` : "No answer heard after this one."}</div>`);
     });
   },
 };
 const altsHtml = item => `<div class="alts">${item.alts && item.alts.length ? `<span class="muted">Not it?</span>${item.alts.map(b => `<button type="button" class="ds-button is-small" data-alt="${b.id}">${esc(b.title)}</button>`).join("")}` : ""}</div>`;
 function cardHtml(item) {
   const t = item.story ? storyOf(item.story) : item.bit, s = item.story && STORY[item.story], behind = STORY[(t.proof || []).find(x => STORY[x])];
-  const g = CL.find(c => c.id === item.bit.cluster);
   // One thing to read: the opening line. The rest waits behind More (M). The key phrases come back after Stop, marked said or missed.
-  return `<div class="ask"><div class="pill-row"><span class="muted">${glyph(item.bit)}${esc(item.bit.title)}${s ? ` <span class="mi" style="font-size:14px;vertical-align:-2px">subdirectory_arrow_right</span> ${esc(s.title)}` : ""}</span></div>
-    <div class="q">${esc(item.q || "")}</div>${altsHtml(item)}</div>
-    <div class="ds-card say"${g ? ` style="border-left:4px solid ${g.color}"` : ""}><div class="opener${s ? " story" : ""}">${mark(t.opener)}</div>${t.id === "close" ? `<ol class="qs">${POST.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}
-    <details class="more"><summary>More</summary><p class="meant"><span class="cap">They mean</span> ${esc(t.real)}</p>${t.body ? `<div class="then">${mark(t.body)}</div>` : ""}${t.truth ? `<div class="truth">${esc(t.truth)}</div>` : ""}${!s && behind ? `<div class="behind"><span class="cap">If they say "tell me more"</span><div><b>${esc(behind.title)}</b>: ${esc(behind.db.Result || Core.plain(behind.say).split(/(?<=\.)\s/)[0])}</div></div>` : ""}</details><div class="anchors"></div></div>`;
+  return `<div class="ask"><div class="q">${esc(item.q || "")}</div>${altsHtml(item)}</div>
+    <div class="ds-card say">${kind(item.bit, s)}<div class="opener${s ? " story" : ""}">${mark(t.opener)}</div>${t.id === "close" ? `<ol class="qs">${POST.questions.map(q => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}
+    <details class="more"><summary>More</summary><p class="meant"><span class="cap">They mean</span> ${esc(t.real)}</p>${t.body ? `<div class="then">${mark(t.body)}</div>` : ""}${t.truth ? `<div class="truth">${esc(t.truth)}</div>` : ""}${!s && behind ? `<div class="behind"><span class="cap">If they say "tell me more"</span><div><b>${esc(behind.title)}</b>: ${esc(behind.db.Result || Core.plain(behind.say).split(/(?<=\.)\s/)[0])}</div></div>` : ""}</details></div>`;
 }
 // Floating window (document picture-in-picture, Edge and Chrome): the light and the newest card over the video call.
 let pipWin = null;

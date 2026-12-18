@@ -368,3 +368,8 @@ svg.wm,svg.dec,.wordmark{overflow:visible}  /* the drawings touch their frames; 
 .crumb[aria-current]{border-color:var(--text);font-weight:600}
 .crumb.is-new{border-color:var(--sig);box-shadow:0 0 0 2px color-mix(in srgb,var(--sig) 25%,transparent)}
 @media (prefers-reduced-motion:reduce){.feeditem:not([hidden]){animation:none}}
+.kind{display:flex;align-items:center;gap:8px;font-size:var(--type-size-dense)}
+.say .kind{margin-bottom:var(--space-3)}
+.badge{width:28px;height:28px;flex:none;border-radius:8px;display:grid;place-items:center;font-size:18px;background:color-mix(in srgb,currentColor 14%,transparent)}
+.feeditem .cover,.feeditem .cover.ok{margin-top:var(--space-3);color:var(--muted);font-weight:400;font-size:var(--type-size-dense)}
+.two .say .opener{font-size:19px}.two .say+.anchors{margin-top:var(--space-3)}

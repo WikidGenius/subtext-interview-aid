@@ -66,7 +66,10 @@ const Core = (() => {
   const NEEDS = /\b(looking for|we need|need somebody|need someone|somebody (who|that)|someone (who|that))\b/;
   const MYASK = /\?|\b(is there|are there|is that right|what's the|what is the|what are the|who does|how does|how many)\b/;
   // How recruiters and interviewers word the standard questions, by answer id. A pack's own keys add to these.
+  const VAGUE = new Set("use used using tool experience work worked working role thing think kind sort example time".split(" "));
+  const TOOLS = ["tech stack", "tools you've used", "tools that you've used", "tools have you used", "tools you use", "what tools", "which tools", "what systems", "which systems"];
   const INTENT = {
+    crm: TOOLS, stack: TOOLS, tools: TOOLS,
     comp: ["base salary", "salary range", "posting range", "pay range", "on a base", "compensation expectations", "salary expectations"],
     leave: ["active on the market", "actively looking", "on the market", "what has you looking", "why are you exploring", "open to a move"],
     close: ["what questions", "questions can i answer", "questions do you have", "questions for us"],
@@ -77,7 +80,7 @@ const Core = (() => {
   const toks = t => clean(t).replace(/[^a-z0-9%$ ]/g, " ").split(/\s+/).filter(Boolean).map(stem);
   function tracker(bits, { company = "" } = {}) {
     const key = k => " " + toks(k).join(" ") + " ";
-    const B = bits.map(b => ({ b, bag: new Set(toks([...(b.asks || []), ...(b.keys || []), b.title || ""].join(" ")).filter(x => x.length > 2 && !STOP.has(x))),
+    const B = bits.map(b => ({ b, bag: new Set(toks([...(b.asks || []), ...(b.keys || []), b.title || ""].join(" ")).filter(x => x.length > 2 && !STOP.has(x) && !VAGUE.has(x))),
       keys: [...(b.keys || []), ...(INTENT[b.id] || [])].map(key).filter(k => k.trim()) }));
     // The company's name, as a speech model may hear it ("bright line" for Brightline): one or two words that start the same and run about as long.
     const co = clean(company).replace(/[^a-z0-9]/g, ""), pre = co.slice(0, Math.ceil(co.length * 0.6));
