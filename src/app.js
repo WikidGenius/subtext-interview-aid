@@ -320,15 +320,43 @@ const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "";
 const reqFields = (r = {}) => `${sec("The job posting", "link it, upload it, or paste it")}${field("r-url", "Link", r.url || "", "input", "https://")}
   <div class="ds-field"><span class="ds-field-label">File</span><label class="drop" id="r-drop"><span class="mi">upload_file</span><span><b>Drop the job description here</b> or choose a file. PDF, Word or text.</span><input type="file" class="ds-sr-only" id="r-file" accept=".pdf,.doc,.docx,.txt,.md,.rtf,.htm,.html"></label>
   <div class="drop-status" id="r-status" role="status">${r.file ? `${esc(r.file.name)}, ${kb(r.file.size)}, stored in this browser` : "No file yet"}</div></div>
-  ${field("r-text", "Text", r.text || "", "textarea", "paste the job description; a text file fills this in")}`;
+  ${field("r-text", "Text", r.text || "", "textarea", "paste the job description, or a file above fills this in")}`;
 const kb = n => n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + " KB" : (n / 1e6).toFixed(1) + " MB";
 function wireReq() {  // a text file fills the text box; other files are kept as they are
   const drop = $("#r-drop");
   drop.ondragover = e => { e.preventDefault(); drop.classList.add("is-over"); }; drop.ondragleave = () => drop.classList.remove("is-over");
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove("is-over"); if (!e.dataTransfer.files.length) return; $("#r-file").files = e.dataTransfer.files; $("#r-file").dispatchEvent(new Event("change")); };
   $("#r-file").onchange = async e => { const f = e.target.files[0]; if (f) $("#r-status").textContent = `${f.name}, ${kb(f.size)}, saved when you save`; if (!f || $("#r-text").value.trim()) return;
-    if (/\.(txt|md)$/i.test(f.name)) $("#r-text").value = await f.text();
-    else if (/\.html?$/i.test(f.name)) $("#r-text").value = new DOMParser().parseFromString(await f.text(), "text/html").body.textContent.replace(/\n\s*\n+/g, "\n\n").trim(); };
+    try { $("#r-text").value = await fileText(f); $("#r-status").textContent = `${f.name}, text read, saved when you save`; } catch (x) { $("#r-status").textContent = `${f.name} saved. ${x.message}`; } };
+}
+// The text of a file, read in this browser. A Word file is a zip, opened with the browser's own unzip. A PDF needs a reader (pdf.js),
+// fetched from jsDelivr the first time one is opened. The file itself goes nowhere.
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/";
+async function fileText(f, meta) {
+  const n = f.name.toLowerCase();
+  if (/\.pdf$/.test(n)) {
+    let lib; try { lib = await import(PDFJS + "pdf.min.mjs"); } catch (e) { throw new Error("Couldn't fetch the PDF reader. Check the connection, or paste the text."); }
+    lib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.mjs";
+    const doc = await lib.getDocument({ data: await f.arrayBuffer() }).promise, out = [];
+    for (let i = 1; i <= doc.numPages; i++) { const items = (await (await doc.getPage(i)).getTextContent()).items; out.push(items.map(x => x.str + (x.hasEOL ? "\n" : "")).join(""));
+      if (i === 1 && meta) { const h = Math.max(...items.map(x => x.str.trim() ? x.height : 0)); meta.big = items.filter(x => x.height === h).map(x => x.str).join(" ").replace(/\s+/g, " ").trim(); } }  // the biggest type on page 1: on a LinkedIn profile, the name
+    const text = out.join("\n\n").trim(); if (!text) throw new Error("That PDF has no text in it, only pictures. Paste the text."); return text;
+  }
+  if (/\.docx$/.test(n)) {
+    const b = new Uint8Array(await f.arrayBuffer()), v = new DataView(b.buffer), dec = new TextDecoder();
+    let e = b.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error("That Word file couldn't be read. Paste the text.");
+    for (let p = v.getUint32(e + 16, true), i = v.getUint16(e + 10, true); i > 0; i--) {
+      const nl = v.getUint16(p + 28, true), name = dec.decode(b.subarray(p + 46, p + 46 + nl));
+      if (name === "word/document.xml") { const h = v.getUint32(p + 42, true), at = h + 30 + v.getUint16(h + 26, true) + v.getUint16(h + 28, true), raw = b.subarray(at, at + v.getUint32(p + 20, true));
+        const xml = v.getUint16(p + 10, true) === 8 ? await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text() : dec.decode(raw);
+        return [...new DOMParser().parseFromString(xml, "application/xml").getElementsByTagName("w:p")].map(x => [...x.getElementsByTagName("w:t")].map(t => t.textContent).join("")).join("\n").replace(/\n{3,}/g, "\n\n").trim(); }
+      p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    }
+    throw new Error("That Word file couldn't be read. Paste the text.");
+  }
+  if (/\.html?$/.test(n)) return new DOMParser().parseFromString(await f.text(), "text/html").body.textContent.replace(/\n\s*\n+/g, "\n\n").trim();
+  if (/\.(txt|md)$/.test(n) || /^text\//.test(f.type)) return f.text();
+  throw new Error("That kind of file can't be read here. Paste the text.");
 }
 // Read the form; store a new file under the interview's id. Returns the req for the pack, or a string saying why not.
 async function readReq(pid, prev) {
@@ -348,14 +376,14 @@ function editPosting() {
     ${sec("Why us")}${field("e-why1", "Opener", why.opener, "textarea", "one concrete reason with a number")}${field("e-why2", "Then", why.body, "textarea")}
     ${sec("On the call")}<div class="ds-field"><label class="ds-field-label" for="e-kill">The kill question <span class="muted" style="font-weight:400">the question they'll press hardest on</span></label><select class="ds-select" id="e-kill"><option value="">none</option>${kills}</select></div>
     ${field("e-qs", "Your three questions", (p.questions || []).join("\n"), "textarea", "one per line")}
-    ${field("e-rap", "Rapport", (p.rapport || []).map(r => [r.who, r.fact, r.use, r.src].join(" | ")).join("\n"), "textarea", "one per line: who | fact | how to use it | source")}</div>`, null, footSave("e-save"), true);
+    ${field("e-rap", "Rapport", (p.rapport || []).map(r => [r.who, r.fact, r.use, r.src, r.round].filter((x, i) => i < 4 || x).join(" | ")).join("\n"), "textarea", "one per line: who | fact | how to use it | source")}</div>`, null, footSave("e-save"), true);
   wireReq();
   $("#e-save").onclick = async e => {
     const btn = e.currentTarget; btn.disabled = true; const req = await readReq(p.id, p.req); btn.disabled = false;
     if (typeof req === "string") return edMsg(req);
     commit(q => { Object.assign(rawPosting(q), { name: $("#e-name").value.trim(), role: $("#e-role").value.trim(), req, target: $("#e-target").value.trim(), fallback: $("#e-fallback").value.trim(),
       why_us: { opener: $("#e-why1").value.trim(), body: $("#e-why2").value.trim() }, kill: $("#e-kill").value, questions: lines($("#e-qs").value),
-      rapport: lines($("#e-rap").value).map(l => { const [who = "", fact = "", use = "", src = ""] = l.split("|").map(x => x.trim()); return { who, fact, use, src }; }) }); }, btn);
+      rapport: lines($("#e-rap").value).map(l => { const [who = "", fact = "", use = "", src = "", round = ""] = l.split("|").map(x => x.trim()); return Object.assign({ who, fact, use, src }, ROUNDS[round] ? { round } : {}); }) }); }, btn);
   };
 }
 const dots = cur => {
@@ -722,13 +750,43 @@ function liveView() {
     <div id="earlier-wrap" hidden><h4 class="sec">Cards on this call</h4><div class="crumbs" id="earlier"></div></div></div></div>`;
 }
 // Before the call: shown while Live is idle and the feed is empty. The kill question, the three numbers, rapport, the exit line.
+// The round of the call: what that interviewer is checking, and which groups of answers to drill first. People are kept per round.
+const ROUNDS = {
+  screen: ["Recruiter screen", "Are you a real fit, in the pay range, and easy to pass along? Keep answers short. Have your pay number ready.", ["me", "why", "comp"]],
+  manager: ["Hiring manager", "Can you do this job, and will you make their life easier? Go deep on the work, with numbers.", ["craft", "team", "soft"]],
+  panel: ["Panel", "Would they want to work with you? Each person has one concern. Use their names and answer the whole room.", ["team", "soft", "craft"]],
+  exec: ["Executive", "Do you think at the level of the business? Lead with outcomes and money. Keep it short and ask one sharp question.", ["why", "craft", "ask"]] };
+const people = () => POST.rapport.filter(r => !r.round || !POST.round || r.round === POST.round);
+const peopleHtml = () => { const by = {}; for (const r of people()) (by[r.who] = by[r.who] || []).push(r);
+  return Object.entries(by).map(([who, rows]) => `<div class="who"><b>${esc(who)}</b>${rows.map(r => `<div>${esc(r.fact)}${r.use ? ` <span class="muted">${esc(r.use)}</span>` : ""}</div>`).join("")}</div>`).join(""); };
+const whoPrompt = profile => `A job candidate is about to be interviewed by this person. From the person's LinkedIn profile, pick up to three true things worth knowing before the call.
+Return ONLY JSON: {"who": "their name, no titles", "title": "their job title and company", "points": [{"fact": "one thing from the profile, under 15 words", "use": "how the candidate could bring it up, or what it says about what this person will care about. One plain sentence."}]}
+Rules: use only what the profile says. Never guess what the person is like. Claim something in common only when the candidate's stories show it. No flattery. ${STYLE}
+THE CALL: ${(ROUNDS[POST.round] || ["Interview"])[0]} for ${POST.role} at ${POST.company}
+THE CANDIDATE'S STORIES:
+${Object.values(STORY).map(x => `${x.title}. ${x.say || ""}`).join("\n").slice(0, 6000)}
+PROFILE:
+${profile.slice(0, 8000)}`;
+// Add an interviewer from their LinkedIn profile saved as a PDF. With AI: up to three talking points. Without: their name and headline, for the person to add to.
+async function addWho(f, btn) {
+  const meta = {}; let text; try { text = await fileText(f, meta); } catch (x) { return toast(x.message, "critical"); }
+  const ls = text.split("\n").map(x => x.trim()).filter(Boolean), at = ls.indexOf(meta.big), src = "LinkedIn profile", round = POST.round ? { round: POST.round } : {};
+  let who = (meta.big || f.name.replace(/\.\w+$/, "")).replace(/,.*$/, "").trim(), rows = [{ who, fact: at >= 0 && ls[at + 1] || "On the call", use: "", src, ...round }], note = `Added ${who}. Add what you'd say in Edit.`;
+  if (ai()) { const prompt = whoPrompt(text); if (!await aiOK("who", prompt)) return;
+    btn.disabled = true; toast("Reading the profile, this takes a minute");
+    try { const d = await aiJSON(prompt), pts = (d.points || []).filter(x => x && x.fact); who = String(d.who || who).trim();
+      rows = [{ who, fact: String(d.title || rows[0].fact), use: "", src, ...round }, ...pts.slice(0, 3).map(x => ({ who, fact: String(x.fact), use: String(x.use || ""), src, ...round }))]; note = `Added ${who}. Read each line before you use it.`; }
+    catch (x) { btn.disabled = false; return toast(x.message, "critical"); } }
+  commit(p => { const P = p.postings[POST.id]; P.rapport = (P.rapport || []).filter(r => r.who !== who).concat(rows); }, btn, note) || toast("Not saved.", "critical");
+}
 function beforeCall() {
   const kill = POST.kill && bitById[POST.kill], close = bitById.close;
   const block = (icon, label, html) => `<div class="row"><span class="mi">${icon}</span><div class="body"><p class="cap">${label}</p>${html}</div></div>`;
   return `<div class="ds-card before" id="feed-empty"><h3>Before the call</h3>
     ${kill ? block("priority_high", "The kill question: " + esc(kill.asks[0]), `<div class="script">${mark(kill.opener)}</div>${kill.truth ? `<div class="truth">${esc(kill.truth)}</div>` : ""}`) : ""}
     ${close ? block("looks_3", "Three numbers", `<div class="script">${mark(close.opener)}</div>`) : ""}
-    ${POST.rapport.length ? block("handshake", "Rapport", POST.rapport.map(r => `<div><b>${esc(r.who)}</b>: ${esc(r.fact)} <span class="muted">${esc(r.use)}</span></div>`).join("")) : ""}
+    ${ROUNDS[POST.round] ? block("flag", ROUNDS[POST.round][0], `<div>${ROUNDS[POST.round][1]}</div>`) : ""}
+    ${people().length ? block("handshake", "Who's on the call", peopleHtml()) : ""}
     ${block("stop", "The exit line", `<div class="script">${esc(DATA.exit)}</div>`)}
     <p class="muted" style="margin:var(--space-3) 0 0;font-size:var(--type-size-dense)">Press Start when the call connects. Each question that lands brings up its answer here, and "tell me more" brings up the story.</p></div>`;
 }
@@ -911,7 +969,7 @@ $("#nav").onclick = e => { const b = e.target.closest("button"); if (!b) return;
 $("#view").onclick = e => {
   const sd = e.target.closest("[data-sdrill]"); if (sd) { const sid = sd.dataset.sdrill; tab = "Drill"; drill.next(drillable.find(b => b.proof.includes(sid)).id); drill.deeper(sid); render(); return; }
   const ed = e.target.closest("[data-edit]"); if (ed) { if (ed.dataset.edit === "posting") editPosting(); else editStory(ed.dataset.id); return; }
-  const jb = e.target.closest("[data-switch],[data-reset],[data-remove],#r-open"); if (jb) { jobClick(jb); return; }
+  const jb = e.target.closest("[data-switch],[data-reset],[data-remove],[data-round],#who-add,#r-open"); if (jb) { jobClick(jb); return; }
   const item = e.target.closest("[data-bit],[data-rap],[data-pick]");
   if (item) { if (item.dataset.bit) showBit(item.dataset.bit); else if (item.dataset.rap) showRapport(+item.dataset.rap); else { drill.next(item.dataset.pick); drill.paint(); } return; }
   const id = e.target.closest("button") && e.target.closest("button").id;
@@ -953,6 +1011,9 @@ function jobView() {
     ? `${safeUrl(r.url) ? lbl("Link", `<a href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer">${esc(r.url)}</a>`) : ""}${r.file ? lbl("File", `<button type="button" class="ds-button is-small" id="r-open"><span class="mi">open_in_new</span> ${esc(r.file.name)}</button>`) : ""}${r.text ? `<details class="say"><summary>The posting text</summary><div class="reqtext">${esc(r.text)}</div></details>` : ""}`
     : `<button type="button" class="drop" data-edit="posting"><span class="mi">upload_file</span><span><b>Add the job posting</b> Paste a link, upload the file, or paste the text.</span></button>`;
   const none = text => `<span class="muted">${text}</span>`;
+  // What the posting names, against the stories. No AI: it's a word match, so read it as a list of leads.
+  const f = r.text ? Core.fit(r.text, STORY, POST.company + " " + POST.name) : { have: [], gap: [] };
+  const names = f.have.length || f.gap.length ? lbl("What it names", `${f.have.map(h => `<div><b>${esc(h.name)}</b> <span class="muted">${h.ids.slice(0, 2).map(id => esc(STORY[id].title)).join(", ")}</span></div>`).join("")}${f.gap.length ? `<div class="muted" style="margin-top:6px">No story mentions: ${f.gap.map(esc).join(", ")}</div>` : ""}`) : "";
   const rows = DATA.postings.map(q => { const d = q.bits.filter(b => b.drill !== false), n = d.filter(b => (store.get(q.id + ".clean." + b.id) || 0) >= 3).length, cur = q.id === POST.id;
     return `<div class="irow${cur ? " cur" : ""}"><div class="ib"><div class="it"><b>${esc(q.company || q.name)}</b>${cur ? `<span class="ds-pill is-info">preparing</span>` : ""}</div><div class="muted small">${esc(q.role)}</div>
       <div class="ds-progress" style="margin-top:8px"><div class="ds-progress-label"><span>Answers ready</span><strong>${n} of ${d.length}</strong></div><div class="ds-progress-track"><div class="ds-progress-fill" style="width:${d.length ? 100 * n / d.length : 0}%"></div></div></div></div>
@@ -960,17 +1021,21 @@ function jobView() {
   return `<div class="page">${pageHead("Job", `<button type="button" class="ds-button is-small" data-edit="posting"><span class="mi">edit</span> Edit</button><button type="button" class="ds-button is-small is-primary" id="m-new"><span class="mi">add</span> New job</button>`)}
     <div class="stack"><section class="ds-card jobcard"><header><div><h2 class="display">${esc(POST.company || POST.name)}</h2><p class="muted">${esc(POST.role)}</p></div></header>
       ${POST.about ? `<p>${esc(POST.about)}</p>` : ""}${p.notes && p.notes.length ? lbl("Fit", p.notes.map(esc).join("<br>")) : ""}
-      ${sec("The job posting")}${posting}</section>
-    <section class="ds-card jobcard"><h3>On the call</h3>
+      ${sec("The job posting")}${posting}${names}</section>
+    <section class="ds-card jobcard"><h3>This call</h3>
+      <div class="ds-segmented" role="group" aria-label="Round">${Object.entries(ROUNDS).map(([k, v]) => `<button type="button" data-round="${k}" aria-pressed="${POST.round === k}">${v[0]}</button>`).join("")}</div>
+      ${ROUNDS[POST.round] ? `<p style="margin:12px 0 0">${ROUNDS[POST.round][1]}</p><p class="muted small" style="margin:4px 0 0">Drill first: ${ROUNDS[POST.round][2].map(id => (CL.find(c => c.id === id) || {}).name).filter(Boolean).join(", ")}</p>` : `<p class="muted small" style="margin:12px 0 0">Pick the round. Each one checks for something different.</p>`}
+      ${lbl("Who's on the call", `${peopleHtml() || none("Nobody yet.")}<div style="margin-top:8px"><button type="button" class="ds-button is-small" id="who-add"><span class="mi">person_add</span> Add from a LinkedIn PDF</button></div><p class="muted small" style="margin:6px 0 0">On their LinkedIn profile: the More button, then Save to PDF. It's read in this browser${ai() ? ", then sent to your AI for talking points" : ""}.</p>`)}
       ${lbl("Pay number", p.target && !/^\$0+K$/.test(p.target) ? `<b>${esc(p.target)}</b>${p.fallback ? `<div class="muted">${esc(p.fallback)}</div>` : ""}` : none("Not set. One number, then silence."))}
       ${lbl("Why this job", why && !/^\*One reason\*/.test(why) ? mark(why) : none("Not set. One concrete reason, with a number."))}
       ${lbl("Kill question", kill ? `${esc(kill.asks[0])} <span class="muted">(${esc(kill.title)})</span>` : none("Not set. The question they'll press hardest on."))}
-      ${lbl("Your questions", `<ol class="qs">${POST.questions.map(x => `<li>${esc(x)}</li>`).join("")}</ol>`)}
-      ${lbl("Rapport", POST.rapport.length ? POST.rapport.map(x => `<div><b>${esc(x.who)}</b>: ${esc(x.fact)} <span class="muted">${esc(x.use)}</span></div>`).join("") : none("Nobody yet. Who you'll meet, and one true thing about them."))}</section>
+      ${lbl("Your questions", `<ol class="qs">${POST.questions.map(x => `<li>${esc(x)}</li>`).join("")}</ol>`)}</section>
     <section class="ds-card"><h3>Your jobs</h3><p class="muted small">Each job keeps its own answers and progress. The one you're preparing for drives Drill, Live and the Map.</p><div class="ilist">${rows}</div></section></div></div>`;
 }
 async function jobClick(b) {
   if (b.id === "r-open") { const f = await fileGet("req." + POST.id).catch(() => null); if (!f) return toast("The file isn't in this browser anymore. Add it again in Edit.", "critical"); const u = URL.createObjectURL(f); window.open(u, "_blank", "noopener"); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+  else if (b.dataset.round) commit(p => { const P = p.postings[POST.id]; P.round = P.round === b.dataset.round ? "" : b.dataset.round; }, b, "Round set");
+  else if (b.id === "who-add") { const i = Object.assign(document.createElement("input"), { type: "file", accept: ".pdf,.docx,.txt" }); i.onchange = () => i.files[0] && addWho(i.files[0], b); i.click(); }
   else if (b.dataset.switch) { store.set("posting", b.dataset.switch); location.reload(); }
   else if (b.dataset.reset) { if (!await ask("Reset progress?", "The pass counts for this job go back to zero.", "Reset")) return; resetProgress(b.dataset.reset); header(); render(); toast("Progress reset"); }
   else if (b.dataset.remove) { const id = b.dataset.remove; if (!await ask(`Remove ${PACK.postings[id].name}?`, "This can't be undone. Use Save to file in Settings first to keep a copy.", "Remove", true)) return;
@@ -1080,20 +1145,20 @@ function obHave() {
 const storiesPrompt = resume => `Turn this resume into job stories for interview practice: one story per real accomplishment that has a result, up to 10. Use only facts and numbers in the resume. Never invent any.
 Return ONLY JSON: {"stories": [{"title": "a few words", "Situation": "what was going on", "Action": "what the candidate did, first person", "Result": "what changed, with the numbers", "Lesson": "one line", "say": "the story as the candidate would say it in under a minute, first person, opening with the result and its number, two or three key phrases in *asterisks*"}]}
 Every number in "say" must also appear in Situation, Action or Result. ${STYLE}
-RESUME:
-${resume.slice(0, 12000)}`;
+RESUME AND OTHER CAREER DOCUMENTS:
+${resume}`;
 function obResume() {
   const a = ai();
-  openDlg("Draft stories from your resume", "Step 1 of 2. Paste your resume. AI drafts the stories, then you go through them one at a time.", `<div class="form">
+  openDlg("Draft stories from your resume", "Step 1 of 2. Add your resume. AI drafts the stories, then you go through them one at a time.", `<div class="form">
     ${a ? "" : `<div class="ds-card banner"><div class="row" style="align-items:center"><span class="mi">auto_awesome</span><div class="body">This needs AI, on your own account. Sign in with OpenRouter, or add a key in Settings, AI help.</div><button type="button" class="ds-button is-small is-primary" id="ob-or">Sign in with OpenRouter</button></div></div>`}
-    ${field("ob-text", "Your resume", ob.resume, "textarea", "paste the text")}<label class="ds-button is-small" for="ob-file" tabindex="0" role="button"><span class="mi">upload_file</span> Or open a text file</label><input type="file" id="ob-file" accept=".txt,.md,text/plain" hidden>
-    <p class="muted small" style="margin:0">For a PDF or Word resume, open it and copy the text in.</p></div>`, null, obFoot(obBtn("ob-back", "Back"), a ? `<button type="button" class="ds-button is-small is-primary" id="ob-draft"><span class="mi">auto_awesome</span> Draft my stories</button>` : ""), true);
+    ${field("ob-text", "Your resume and anything else about your work", ob.resume, "textarea", "paste the text")}<label class="ds-button is-small" for="ob-file" tabindex="0" role="button"><span class="mi">upload_file</span> Or open files</label><input type="file" id="ob-file" accept=".pdf,.docx,.txt,.md,.htm,.html,text/plain" multiple hidden>
+    <p class="muted small" style="margin:0">PDF, Word or text. Add as many as you like: a resume, a review, a brag list. They're read in this browser. A PDF fetches a small reader from jsDelivr first.</p></div>`, null, obFoot(obBtn("ob-back", "Back"), a ? `<button type="button" class="ds-button is-small is-primary" id="ob-draft"><span class="mi">auto_awesome</span> Draft my stories</button>` : ""), true);
   $("#ob-text").rows = 10; $("#ob-back").onclick = onboarding;
-  $("#ob-file").onchange = async e => { const f = e.target.files[0]; if (f) $("#ob-text").value = await f.text(); };
+  $("#ob-file").onchange = async e => { for (const f of e.target.files) { try { const t = await fileText(f), el = $("#ob-text"); el.value = (el.value.trim() ? el.value.trim() + "\n\n" : "") + t; edMsg(`Read ${f.name}`, "muted"); } catch (x) { edMsg(x.message); } } e.target.value = ""; };
   if ($("#ob-or")) $("#ob-or").onclick = () => openRouterSignIn();
   if ($("#ob-draft")) $("#ob-draft").onclick = async e => {
     const btn = e.currentTarget, text = (ob.resume = $("#ob-text").value.trim()); if (!text) return edMsg("Paste your resume first.");
-    const prompt = storiesPrompt(text); if (!await aiOK("resume", prompt)) return;
+    const prompt = storiesPrompt(text.slice(0, 24000)); if (!await aiOK("resume", prompt)) return;
     btn.disabled = true; edMsg("Drafting, this takes a minute", "muted");
     try { const d = await aiJSON(prompt); ob.queue = (d.stories || []).filter(x => x && x.title); ob.i = 0; if (!ob.queue.length) throw new Error("No stories came back. Try again, or start from scratch."); obStory(); }
     catch (x) { btn.disabled = false; edMsg(x.message); }
@@ -1124,31 +1189,36 @@ function obStory() {
 function obJob() {
   const a = ai();
   openDlg("The job", "Step 2 of 2. The job you're preparing for. You can change all of it later on the Job page.", `<div class="form">
-    <div class="two">${field("m-company", "Company", "")}${field("m-role", "Role title", "")}</div>${reqFields()}
-    ${a ? `<label class="ds-check"><input type="checkbox" id="b-on" checked> Draft why-us, my questions and any extra answers from the posting with AI</label>` : ""}
-    <div id="ob-hand">${sec("By hand", a ? "used when AI is off" : "optional, fill in later on the Job page")}${field("m-target", "Pay number", "", "input", "what you'll ask for, like $150K")}${field("m-why", "Why this company", "", "input", "one sentence with a number or a fact you can prove")}${[1, 2, 3].map(i => field("m-q" + i, i === 1 ? "Your questions for them" : "", "")).join("")}</div></div>`, null,
+    ${reqFields()}<div class="two">${field("m-company", "Company", "", "input", a ? "blank: read from the posting" : "")}${field("m-role", "Role title", "", "input", a ? "blank: read from the posting" : "")}</div>${field("m-target", "Pay number", "", "input", "what you'll ask for, like $150K. The posting can't tell us this")}
+    ${a ? `<label class="ds-check"><input type="checkbox" id="b-on" checked> Draft my answers, why-us and my questions with AI, from my stories and the posting</label>` : ""}
+    <div id="ob-hand">${sec("By hand", a ? "used when AI is off" : "optional, fill in later on the Job page")}${field("m-why", "Why this company", "", "input", "one sentence with a number or a fact you can prove")}${[1, 2, 3].map(i => field("m-q" + i, i === 1 ? "Your questions for them" : "", "")).join("")}</div></div>`, null,
     obFoot(obBtn("ob-back", "Back"), `<button type="button" class="ds-button is-small is-primary" id="ob-finish"><span class="mi">check</span> Finish</button>`), true);
   wireReq();
   const sync = () => { $("#ob-hand").hidden = !!($("#b-on") && $("#b-on").checked); }; if ($("#b-on")) { $("#b-on").onchange = sync; sync(); }
   $("#ob-back").onclick = () => { ob.queue = []; obStory(); };
   $("#ob-finish").onclick = async e => {
-    const btn = e.currentTarget, company = $("#m-company").value.trim(), role = $("#m-role").value.trim() || "Role", pid = slug(company), draft = !!$("#b-on") && $("#b-on").checked;
-    if (!pid) return edMsg("Company name needed.");
-    if (draft && !$("#r-text").value.trim()) return edMsg("Paste the job description text to draft from it.");
-    btn.disabled = true; const req = await readReq(pid); btn.disabled = false; if (typeof req === "string") return edMsg(req);
-    let P = Object.assign(blankPosting(company, role), { req });
+    const btn = e.currentTarget, draft = !!$("#b-on") && $("#b-on").checked, v = id => $(id).value.trim(); let company = v("#m-company"), role = v("#m-role"), P, D;
+    if (!draft && !company) return edMsg("Company name needed.");
+    if (draft && !v("#r-text")) return edMsg("The posting's text is needed to draft from it. Upload the file or paste it.");
     if (draft) {
-      const prompt = draftPrompt(req.text, ob.resume, Object.values(ob.stories).map(s => `${s.title}: ${s.Result || s.say || ""}`).join("\n")); if (!await aiOK("draft", prompt)) return;
+      const prompt = draftPrompt(v("#r-text"), ob.resume, Object.values(ob.stories).map(s => `${s.title}: ${s.Result || s.say || ""}`).join("\n")); if (!await aiOK("draft", prompt)) return;
       btn.disabled = true; edMsg("Drafting, this takes a minute", "muted");
-      try { P = Object.assign(fromDraft(await aiJSON(prompt), company, role, ob.stories), { req }); } catch (x) { btn.disabled = false; return edMsg(x.message); }
-    } else {
-      const v = id => $(id).value.trim();
-      if (v("#m-target")) P.target = v("#m-target"); if (v("#m-why")) P.why_us.opener = v("#m-why");
-      [1, 2, 3].forEach(i => { if (v("#m-q" + i)) P.questions[i - 1] = v("#m-q" + i); });
+      try { D = await aiJSON(prompt); } catch (x) { btn.disabled = false; return edMsg(x.message); }
+      btn.disabled = false; company = company || String(D.company || "").trim(); role = role || String(D.role || "").trim();
+      if (!company) return edMsg("The posting didn't name the company. Type it in.");
     }
+    const pid = slug(company); if (!pid) return edMsg("Company name needed.");
+    btn.disabled = true; const req = await readReq(pid); btn.disabled = false; if (typeof req === "string") return edMsg(req);
+    P = Object.assign(D ? fromDraft(Object.assign(D, { role }), company, role || "Role", ob.stories) : blankPosting(company, role || "Role"), { req });
+    if (v("#m-target")) P.target = v("#m-target");
+    if (!D) { if (v("#m-why")) P.why_us.opener = v("#m-why"); [1, 2, 3].forEach(i => { if (v("#m-q" + i)) P.questions[i - 1] = v("#m-q" + i); }); }
     let pack = Core.freshPack(PACK, ob.stories, P), err = Core.merge(pack).error;
     if (err && draft) { P.extra = []; P.overrides = {}; err = Core.merge(pack).error; }  // the drafted answers broke a rule: keep why-us and the questions
-    btn.disabled = false; if (err) return edMsg("Not saved. " + err);
+    if (err) return edMsg("Not saved. " + err);
+    // 3. The base answers, from the person's own stories. A draft is kept only if it passes the rules, and a failure here leaves the starter answers and their banner.
+    if (draft) { const bits = pack.content.bits.filter(Core.draftable), prompt = basePrompt(bits, ob.stories);
+      if (await aiOK("base", prompt)) { btn.disabled = true; edMsg("Now your answers, one more minute", "muted");
+        try { const n = Core.applyDrafts(pack, await aiJSON(prompt)); if (n === bits.length && !Core.merge(pack).error) delete pack.starter; } catch (x) {} btn.disabled = false; } }
     usePack(pack, { kind: "new" }, { "rh.posting": JSON.stringify(pid) });
   };
 }
@@ -1164,14 +1234,14 @@ if (!store.get("seen")) localStorage.getItem("rh.pack") ? welcome() : onboarding
 const loaded = store.get("loaded"); if (loaded) { localStorage.removeItem("rh.loaded"); toast(loaded); }
 if (PACK.starter && !store.get("starterok")) { $("#note").innerHTML = `<div class="page"><div class="ds-card banner"><div class="row"><span class="mi">edit_note</span><div class="body">Your answers start from the sample's, written for a made-up person. Make each one yours: open it on the Map, then Edit.${ai() ? " Or let AI draft them from your stories, for you to check." : ""}</div>${aiBtn("base-draft", "Draft them", "these questions and your stories").replace("ds-button", "ds-button is-small")}<button type="button" class="ds-button is-icon is-small" id="base-x" aria-label="Dismiss"><span class="mi">close</span></button></div></div></div>`; $("#base-x").onclick = () => { store.set("starterok", 1); $("#note").innerHTML = ""; }; if ($("#base-draft")) $("#base-draft").onclick = draftBase; }
 // Draft the base answers from the person's own stories. Each draft is kept only if it passes the rules (Core.applyDrafts). The sample's wording isn't sent.
-function basePrompt(bits) {
+function basePrompt(bits, stories = PACK.stories) {
   return `Write a job candidate's interview answers from their own stories. Return ONLY a JSON object keyed by answer id (no prose, no markdown):
 {"<answer id>": {"opener": "ONE sentence that contains a number from a story, with the key phrase wrapped in *asterisks*", "body": "two or three sentences, key phrases in *asterisks*", "truth": "one true line for a soft spot, or empty", "proof": ["ids of the stories used"]}}
 Rules: use only facts, numbers and names in the stories. Never invent any. Leave an answer's id out when no story supports it. Each answer is 30 to 45 seconds spoken, first person. ${STYLE}
 ANSWERS TO WRITE:
 ${JSON.stringify(bits.map(b => ({ id: b.id, title: b.title, asks: b.asks, real: b.real })))}
 STORIES:
-${Object.entries(PACK.stories || {}).map(([id, s]) => `${id}: ${s.title}. ${s.say || s.Result || ""}`).join("\n").slice(0, 12000)}`;
+${Object.entries(stories || {}).map(([id, s]) => `${id}: ${s.title}. ${s.say || s.Result || ""}`).join("\n").slice(0, 12000)}`;
 }
 async function draftBase(e) {
   const btn = e.currentTarget, bits = PACK.content.bits.filter(Core.draftable), prompt = basePrompt(bits);

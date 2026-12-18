@@ -105,6 +105,15 @@ t("tracker: a question that names a tool leads with the story about it", () => {
   const k = C.tracker(bits, { stories }); let r = k.their("Tell me about your Salesforce experience."); assert.equal(r.bit.id, "crm"); assert.equal(r.story, undefined);
   r = k.their("Tell me about your hub spot experience."); assert.equal(r.bit.id, "crm"); assert.equal(r.story, "A1"); assert.ok(!r.again);
   assert.equal(k.their("And how deep is your HubSpot experience?").again, true); });
+t("fit: a posting's tools against the stories", () => {
+  const stories = { A1: { title: "HubSpot as the source of truth", say: "I made HubSpot the source of truth." }, A2: { title: "Coaching", say: "I rolled out Gong for coaching." } };
+  const f = C.fit("About Acme\nYou will own HubSpot and Sigma dashboards.\n- Build reports in Sigma\n- Coach reps with Gong", stories, "Acme");
+  assert.deepEqual(f.have.map(h => h.name + ":" + h.ids[0]), ["HubSpot:A1", "Gong:A2"]); assert.deepEqual(f.gap, ["Sigma"]); });
+t("round: a job's round and its people survive the Sheet round trip", () => {
+  const p = JSON.parse(JSON.stringify(require("../sample/pack.json"))), id = Object.keys(p.postings)[0];
+  p.postings[id].round = "manager"; p.postings[id].rapport = [{ who: "Sam", fact: "Ran support", use: "", src: "LinkedIn profile", round: "manager" }];
+  const back = C.sheetToPack(C.packToSheet(p)), P = (back.pack || back).postings[id];
+  assert.equal(P.round, "manager"); assert.equal(P.rapport[0].round, "manager"); assert.equal(C.merge(p).data.postings.find(x => x.id === id).round, "manager"); });
 t("tracker: whole words only", () => { assert.equal(trk().their("Can you tell me how your work was based in the regions?"), null); });
 t("tracker: an answer comes up once", () => { const k = trk(); assert.equal(cue(k.their("Why are you leaving Brightline?")), "leave:question"); const again = k.their("So why are you looking?"); assert.equal(again.again, true); assert.equal(cue(again), null); });
 t("tracker: a need they describe brings a topic card", () => { assert.equal(cue(trk().their("This team is nine people with two team leads. I need somebody who has managed people through a rough stretch.", 1e6)), "team:topic"); });

@@ -90,7 +90,7 @@ const Core = (() => {
     const lib = {}, ids = Object.keys(stories || {}), textOf = st => [st.title, st.say, ...Object.values(st.db || {})].filter(Boolean).join(". ").replace(/\*/g, "");
     const lower = new Set(ids.flatMap(id => textOf(stories[id]).match(/\b[a-z][a-z0-9]*\b/g) || []).map(stem));
     for (const id of ids) { const st = stories[id], text = textOf(st);
-      for (const m of text.matchAll(/[A-Za-z][A-Za-z0-9]*/g)) { const w = m[0], mid = m.index > 1 && !/[.?!:]\s*$/.test(text.slice(0, m.index));
+      for (const m of text.matchAll(/[A-Za-z][A-Za-z0-9]*/g)) { const w = m[0], mid = m.index > 1 && !/[.?!:\n•*-]\s*$/.test(text.slice(0, m.index));
         const k = stem(w.toLowerCase());
         if (!(/[a-z][A-Z]/.test(w) || /^[A-Z][A-Z0-9]+$/.test(w) || mid && /^[A-Z][a-z]/.test(w) && !lower.has(k))) continue;
         if (k.length < 3 || STOP.has(k) || NOTNAME.has(k) || /^fy\d|^\d/.test(k)) continue;
@@ -99,6 +99,15 @@ const Core = (() => {
     const at = {}; for (const id of ids) for (const k of new Set([...textOf(stories[id]).matchAll(/\bAt ([A-Z][A-Za-z0-9]*)/g)].map(m => stem(m[1].toLowerCase())))) at[k] = (at[k] || 0) + 1;
     for (const k of Object.keys(lib)) if (at[k] >= 3 || Object.keys(lib[k]).length > Math.max(3, ids.length / 3)) delete lib[k];
     return lib;
+  }
+  // The names a posting uses, checked against the stories: the ones a story backs up, and the ones no story mentions.
+  // ponytail: the same name rule as the library, so a Title Case heading can show up as a gap. It's a list to read, not a score.
+  function fit(text, stories, skip = "") {
+    const lib = library(stories), no = new Set(toks(skip)), have = [], gap = [];
+    for (const k of Object.keys(library({ p: { say: text || "" } }))) { if (no.has(k)) continue;
+      const name = (text.match(new RegExp("\\b" + k + "s?\\b", "i")) || [k])[0], e = lib[k];
+      e ? have.push({ name, ids: Object.keys(e).sort((x, y) => e[y] - e[x]) }) : gap.push(name); }
+    return { have, gap };
   }
   function tracker(bits, { company = "", stories = null } = {}) {
     const lib = library(stories);
@@ -197,7 +206,7 @@ const Core = (() => {
     for (const [id, o] of Object.entries(over)) { if (!ids.includes(id)) bad(`an override names answer "${id}", which doesn't exist.`); if (Object.keys(o).some(k => !BIT_FIELDS.includes(k))) bad(`the override on "${id}" has an unknown field.`); }
     for (const r of P.rapport || []) if (!r.who || !r.src) bad("each rapport row needs who and a source.");
     if (P.kill && !ids.includes(P.kill)) bad("the kill question names an answer that doesn't exist.");
-    return { id: pid, name: P.name, company: P.company, role: P.role, about: P.about || "", req: P.req || null, rapport: P.rapport || [], questions: P.questions, kill: P.kill || "", bits };
+    return { id: pid, name: P.name, company: P.company, role: P.role, about: P.about || "", req: P.req || null, rapport: P.rapport || [], round: P.round || "", questions: P.questions, kill: P.kill || "", bits };
   }
   // Returns {data} for the app, or {error} with the first rule it broke, in words.
   function merge(pack) {
@@ -224,8 +233,8 @@ const Core = (() => {
     Groups: ["id", "name", "icon", "color", "col"],
     Answers: ["posting", "id", "group", "title", "asks", "real", "opener", "body", "truth", "exit", "proof", "keys", "max", "drill"],
     Stories: ["id", "title", "say", "Situation", "Action", "Result", "Follow-up", "Lesson"],
-    Postings: ["id", "name", "company", "role", "about", "notes", "target", "fallback", "why opener", "why body", "kill", "question 1", "question 2", "question 3", "req url", "req text"],
-    Rapport: ["posting", "who", "fact", "use", "src"],
+    Postings: ["id", "name", "company", "role", "about", "notes", "target", "fallback", "why opener", "why body", "kill", "question 1", "question 2", "question 3", "req url", "req text", "round"],
+    Rapport: ["posting", "who", "fact", "use", "src", "round"],
     Phrases: ["kind", "text", "label"],
   };
   const ANS = { group: "cluster" }, LINES = ["asks", "keys"], NONE = "(none)";  // (none): deliberately empty, e.g. an answer with no exit line
@@ -247,8 +256,8 @@ const Core = (() => {
       Groups: [SHEET.Groups, ...C.clusters.map(c => SHEET.Groups.map(k => String(c[k] ?? "")))],
       Answers: [SHEET.Answers, ...ans],
       Stories: [SHEET.Stories, ...Object.entries(pack.stories || {}).map(([id, s]) => SHEET.Stories.map(k => k === "id" ? id : s[k] || ""))],
-      Postings: [SHEET.Postings, ...P.map(p => [p.id, p.name, p.company, p.role, p.about || "", (p.notes || []).join("\n"), p.target || "", p.fallback || "", (p.why_us || {}).opener || "", (p.why_us || {}).body || "", p.kill || "", ...[0, 1, 2].map(i => (p.questions || [])[i] || ""), req(p).url || "", req(p).text || ""])],
-      Rapport: [SHEET.Rapport, ...P.flatMap(p => (p.rapport || []).map(r => [p.id, r.who || "", r.fact || "", r.use || "", r.src || ""]))],
+      Postings: [SHEET.Postings, ...P.map(p => [p.id, p.name, p.company, p.role, p.about || "", (p.notes || []).join("\n"), p.target || "", p.fallback || "", (p.why_us || {}).opener || "", (p.why_us || {}).body || "", p.kill || "", ...[0, 1, 2].map(i => (p.questions || [])[i] || ""), req(p).url || "", req(p).text || "", p.round || ""])],
+      Rapport: [SHEET.Rapport, ...P.flatMap(p => (p.rapport || []).map(r => [p.id, r.who || "", r.fact || "", r.use || "", r.src || "", r.round || ""]))],
       Phrases: [SHEET.Phrases, ...C.followup.map(t => ["followup", t, ""]), ...C.how.map(t => ["how", t, ""]), ...C.banned.map(r => ["banned", r.re, r.label])],
     };
   }
@@ -286,11 +295,11 @@ const Core = (() => {
       for (const { n, v } of read("Postings")) {
         if (!v.id) throw new Error(`${at("Postings", n)}: needs an id.`);
         if (postings[v.id]) throw new Error(`${at("Postings", n)}: id ${v.id} is used twice.`);
-        postings[v.id] = { id: v.id, name: v.name, company: v.company, role: v.role, about: v.about, notes: lines(v.notes), target: v.target, fallback: v.fallback, why_us: { opener: v["why opener"], body: v["why body"] }, kill: v.kill, questions: [v["question 1"], v["question 2"], v["question 3"]].filter(Boolean), rapport: [], overrides: {}, extra: [], req: v["req url"] || v["req text"] ? { url: v["req url"], text: v["req text"] } : null };
+        postings[v.id] = { id: v.id, name: v.name, company: v.company, role: v.role, about: v.about, notes: lines(v.notes), target: v.target, fallback: v.fallback, why_us: { opener: v["why opener"], body: v["why body"] }, kill: v.kill, questions: [v["question 1"], v["question 2"], v["question 3"]].filter(Boolean), round: v.round || "", rapport: [], overrides: {}, extra: [], req: v["req url"] || v["req text"] ? { url: v["req url"], text: v["req text"] } : null };
         where.push(["Postings", n, v.name + ":"], ["Postings", n, v.id + ":"]);
       }
       const pid = (tab, n, id) => { if (!postings[id]) throw new Error(`${at(tab, n)}: posting ${id} isn't on the Postings tab.`); return postings[id]; };
-      for (const { n, v } of read("Rapport")) pid("Rapport", n, v.posting).rapport.push({ who: v.who, fact: v.fact, use: v.use, src: v.src });
+      for (const { n, v } of read("Rapport")) pid("Rapport", n, v.posting).rapport.push(Object.assign({ who: v.who, fact: v.fact, use: v.use, src: v.src }, v.round ? { round: v.round } : {}));
       const rows = read("Answers"), shared = new Set(rows.filter(r => !r.v.posting).map(r => r.v.id));
       for (const { n, v } of rows) {
         if (!v.id) throw new Error(`${at("Answers", n)}: needs an id.`);
@@ -341,6 +350,6 @@ const Core = (() => {
   // On calls, Auto: the default audio output's name says headphones or not. No name (no mic permission yet) means speakers.
   const isHeadphones = label => /headphone|headset|airpods|buds|earphone|earbud|bluetooth/i.test(label || "");
 
-  return { library, exits, isHeadphones, freshPack, draftable, applyDrafts, packCounts, esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, tracker, summary, saidAfter, storyNumbers, merge, SHEET, packToSheet, sheetToPack };
+  return { library, fit, exits, isHeadphones, freshPack, draftable, applyDrafts, packCounts, esc, NUMR, mark, plain, anchors, NUM, words, norm, hitAnchor, coverage, compileBanned, grade, bagOf, isFollowup, route, rank, tracker, summary, saidAfter, storyNumbers, merge, SHEET, packToSheet, sheetToPack };
 })();
 if (typeof module !== "undefined") module.exports = Core;
