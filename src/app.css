@@ -17,7 +17,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;border-radius:6px;border
   --accent:#15171C;--accent-strong:#15171C;--accent-dark:#15171C;--accent-text:#15171C;--text-accent:#15171C;--accent-soft:#E4E1DA;--on-accent:var(--paper);--decode-bg:#15171C}
 [data-theme="dark"]{--ink:#F5F3EE;--bg:#15171C;--surface:#1E2026;--surface-2:#2A2C33;--surface-tinted:#23252B;--text:var(--paper);--muted:#A4A5AA;--slate:#A4A5AA;--border:#33353C;--border-strong:#45474F;
   --accent:#F5F3EE;--accent-strong:#F5F3EE;--accent-dark:#F5F3EE;--accent-text:#F5F3EE;--text-accent:#F5F3EE;--accent-soft:#2E3036;--on-accent:#15171C;--decode-bg:#0C0D10}
-.ds-button.is-primary,.micbtn{color:var(--on-accent)}
+.ds-button.is-primary{color:var(--on-accent)}
 .display,.ds-page-title,.ds-modal-title,.verdict .display,.before h3{font-family:var(--font-display);font-weight:800;letter-spacing:-.01em}
 /* The decode card: Ink ground, what they meant in Bricolage, the Signal sweep, Ugh reacting on the right. */
 .decode{display:flex;align-items:center;gap:var(--space-4);margin-top:var(--space-3);padding:var(--space-4) var(--space-5);border-radius:var(--radius-card);background:var(--decode-bg);color:var(--paper);--ink:var(--paper)}
@@ -90,12 +90,11 @@ b.num{font-weight:700;color:var(--accent-text)}
 /* Drill */
 .ask .display{max-width:30ch}
 .stage{display:grid;justify-items:center;text-align:center;gap:var(--space-4);padding:var(--space-8) var(--space-6)}
-.micbtn{width:88px;height:88px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;color:var(--on-accent);background:var(--accent-strong);box-shadow:var(--shadow-medium);transition:transform var(--motion-move),box-shadow var(--motion-tint),background var(--motion-tint)}
+.micbtn{width:88px;height:88px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;color:#fff;background:var(--sig);box-shadow:var(--shadow-medium);transition:transform var(--motion-move),box-shadow var(--motion-tint),background var(--motion-tint)}
 .micbtn .mi{font-size:36px}
 .micbtn:hover{transform:translateY(-2px);box-shadow:var(--shadow-high)}
-.micbtn.live{background:var(--status-critical-text);color:#fff;animation:pulse 1.6s ease-out infinite}
-[data-theme="dark"] .micbtn.live{color:#15171C}
-@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--status-critical) 45%,transparent)}100%{box-shadow:0 0 0 22px transparent}}
+.micbtn.live{animation:pulse 1.6s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--sig) 55%,transparent)}100%{box-shadow:0 0 0 22px transparent}}
 .stage .hint{color:var(--muted);margin:0}
 .timer{font-family:var(--font-display);font-variant-numeric:tabular-nums;font-size:40px;line-height:1;font-weight:600;letter-spacing:-.02em;color:var(--text);min-width:3ch}
 .timer.warn{color:var(--status-review-text)}.timer.over{color:var(--status-critical-text)}
