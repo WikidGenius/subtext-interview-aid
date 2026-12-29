@@ -66,7 +66,7 @@ const Core = (() => {
   // A cue needs a reason: they asked you something (ASKS), or they described a need you have an answer for (NEEDS, several of its words).
   // Whole words only. A card is cued once per call. While you're the one asking, only a direct question brings a card.
   // ponytail: phrase lists, not understanding. A question worded outside ASKS and INTENT is missed. Upgrade path: an in-browser model that matches by meaning. Score changes with tools/replay.js.
-  const ASKS = /\b(tell me|walk me through|talk me through|give you the floor|let's talk|how about|what about|wanted to (\w+ ){0,3}(verify|confirm|ask|check)|were you|are you|have you|do you|did you|can you|could you|would you|how do you|how did you|how would you|how are you|how \w+ (is|are|was) your|how (familiar|comfortable|experienced) are you|what's your|what is your|what are your|what would you|why did you|why are you|why do you|what questions|any questions|love to (\w+ ){0,3}(hear|get|know|learn|understand|give you))\b/;
+  const ASKS = /\b(tell me|walk me through|talk me through|give you the floor|let's talk|let's (\w+ ){0,3}(start|walk|go|run) through|how about|what about|wanted to (\w+ ){0,3}(verify|confirm|ask|check)|were you|are you|have you|do you|did you|can you|could you|would you|how do you|how did you|how would you|how are you|how \w+ (is|are|was) your|how (familiar|comfortable|experienced) are you|what's your|what is your|what are your|what would you|why did you|why are you|why do you|why'd you|what made you|what was driving|what drove you|what's got you|what got you|what drew you|what brought you|give me|what questions|any questions|love to (\w+ ){0,3}(hear|get|know|learn|understand|give you))\b/;
   // A need only cues a card near the start of their turn. Past about a minute of them talking with no question, it's a pitch about the role, and cards that change while you listen are noise. The question at the end still brings its card.
   const PITCH = 150;
   const NEEDS = /\b(looking for|we need|need somebody|need someone|somebody (who|that)|someone (who|that))\b/;
@@ -77,9 +77,10 @@ const Core = (() => {
   const INTENT = {
     crm: TOOLS, stack: TOOLS, tools: TOOLS,
     comp: ["base salary", "salary range", "posting range", "pay range", "on a base", "compensation expectations", "salary expectations"],
-    leave: ["active on the market", "actively looking", "on the market", "what has you looking", "why are you exploring", "open to a move"],
+    leave: ["active on the market", "actively looking", "on the market", "what has you looking", "why are you exploring", "open to a move", "why'd you leave", "why did you leave", "made you leave", "desire to move", "decision to leave", "decision to move"],
+    whyus: ["what interests you", "interested or excited", "excited about", "interested in this role", "drew you to", "brought you to us"],
     close: ["what questions", "questions can i answer", "questions do you have", "questions for us"],
-    intro: ["tell me about yourself", "walk me through your background", "walk me through your resume"],
+    intro: ["tell me about yourself", "walk me through your background", "walk me through your resume", "through your resume", "through your career", "about yourself"],
   };
   const stem = w => w.length > 3 ? w.replace(/s$/, "") : w;
   const clean = t => String(t).toLowerCase().replace(/[‘’]/g, "'").replace(/\byou know\b/g, " ");
